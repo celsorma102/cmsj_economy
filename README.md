@@ -210,4 +210,6 @@ O GitHub Actions também compila a cada push. O resultado fica na aba **Actions*
 
 - Modelo do bloco Caixa: **"Minecraft ATM"**, de **lol_nl**, licenciado sob
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- O código está sob a licença do arquivo [LICENSE](LICENSE).
+- Código sob a licença **[MIT](LICENSE)**. Você pode usar, modificar, fazer addons e incluir o mod em
+  modpacks, desde que mantenha o aviso de copyright.
+- Feito por **celsorma102**.
