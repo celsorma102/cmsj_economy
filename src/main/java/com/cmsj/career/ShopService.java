@@ -1,0 +1,286 @@
+package com.cmsj.career;
+
+import com.cmsj.CMSJ_economy;
+import com.cmsj.Lang;
+import com.cmsj.bank.BankEngine;
+import com.cmsj.economy.Economy;
+import com.cmsj.market.MarketCatalog;
+import com.cmsj.market.MarketData;
+import com.cmsj.market.MarketEngine;
+import com.cmsj.network.ShopPayloads;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Telas do baú-loja: o painel do dono (com os slots do baú) e a compra por outros jogadores. */
+public final class ShopService {
+	/** Distância máxima do baú para comprar. */
+
+	/** Menus próprios (mesmos slots de um baú) para o cliente abrir a tela da loja, não a de baú comum. */
+	public static final MenuType<ChestMenu> SHOP_3 = Registry.register(BuiltInRegistries.MENU, CMSJ_economy.id("shop_3"),
+			new MenuType<>((id, inv) -> new ChestMenu(ShopService.SHOP_3, id, inv, new SimpleContainer(27), 3),
+					FeatureFlags.VANILLA_SET));
+	public static final MenuType<ChestMenu> SHOP_6 = Registry.register(BuiltInRegistries.MENU, CMSJ_economy.id("shop_6"),
+			new MenuType<>((id, inv) -> new ChestMenu(ShopService.SHOP_6, id, inv, new SimpleContainer(54), 6),
+					FeatureFlags.VANILLA_SET));
+
+	private ShopService() {
+	}
+
+	public static void register() {
+		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Command.TYPE, (payload, context) ->
+				Lang.run(context.player(), () -> command(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Buy.TYPE, (payload, context) ->
+				Lang.run(context.player(), () -> buy(context.player(), payload)));
+	}
+
+	// ------------------------------------------------------------------ dono
+
+	public static void openOwner(ServerPlayer player, ServerLevel level, ShopGuard.Found found) {
+		Container container = CareerEngine.containerAt(level, found.shop().pos);
+		if (container == null) {
+			return;
+		}
+		sendPanel(player, level, found, container);
+		int rows = container.getContainerSize() >= 54 ? 6 : 3;
+		MenuType<ChestMenu> type = rows == 6 ? SHOP_6 : SHOP_3;
+		Component title = Lang.as(player, () -> Component.literal(Lang.t("Estoque da loja", "Shop stock")));
+		player.openMenu(new SimpleMenuProvider((id, inv, p) -> new ChestMenu(type, id, inv, container, rows), title));
+	}
+
+	public static void sendPanel(ServerPlayer player, ServerLevel level, ShopGuard.Found found, Container container) {
+		CareerData.Shop shop = found.shop();
+		MarketData market = MarketEngine.data(level.getServer());
+		List<ShopPayloads.PriceRow> prices = new ArrayList<>();
+		for (MarketCatalog.Entry entry : MarketCatalog.all()) {
+			prices.add(new ShopPayloads.PriceRow(entry.id(), MarketEngine.midPrice(market, entry) * (1.0 + shop.marginFor(entry.id())),
+					shop.itemMargins.containsKey(entry.id()) ? shop.marginIndexFor(entry.id()) : -1,
+					(int) Math.clamp(entry.liquidity() / 6.0, 1, 64),
+					MarketEngine.buyPrice(market, entry), MarketEngine.sellPrice(market, entry)));
+		}
+		long today = shop.history.stream().mapToLong(Long::longValue).sum();
+		int status = hasStock(container) ? 0 : 1;
+		int careerLevel = found.profile().level();
+		List<ShopRanking.Row> ranking = ShopRanking.current(level.getServer());
+		ShopPayloads.Panel panel = new ShopPayloads.Panel(shop.id, found.profile().shops.indexOf(shop) + 1,
+				found.profile().shops.size(), shop.dimension, shop.pos, status,
+				shop.history.isEmpty() ? 0 : shop.history.getLast(), today, shop.revenueTotal, List.copyOf(shop.history),
+				2, CareerLevels.extraCustomers(careerLevel), ShopGuard.villageBonus(level, shop.pos),
+				ShopGuard.caixaBonus(level, shop.pos), ShopGuard.loyaltyBonus(shop), shop.loyalty,
+				shop.margin, shop.sellToPlayers, prices,
+				ShopRanking.rankOf(ranking, found.owner()), ranking.size(), found.profile().weekRevenue,
+				ShopRanking.hoursLeft(level.getServer()),
+				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::name).toList(),
+				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::revenue).toList(),
+				com.cmsj.news.NewsEngine.adBonus(level.getServer(), shop.id));
+		ServerPlayNetworking.send(player, panel);
+	}
+
+	private static void command(ServerPlayer player, ShopPayloads.Command payload) {
+		ShopGuard.Found found = byId(player, payload.shopId());
+		if (found == null ||!ShopGuard.canCommand(player, found)
+				|| !(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		CareerData.Shop shop = found.shop();
+		switch (payload.op()) {
+			case ShopPayloads.OP_MARGIN -> shop.margin = Math.clamp(payload.value(), 0, CareerLevels.SHOP_MARGINS.length - 1);
+			case ShopPayloads.OP_TOGGLE_PLAYERS -> shop.sellToPlayers = !shop.sellToPlayers;
+			case ShopPayloads.OP_ITEM_MARGIN -> {
+				if (MarketCatalog.get(payload.itemId()) == null) {
+					return;
+				}
+				if (payload.value() < 0) {
+					shop.itemMargins.remove(payload.itemId());
+				} else {
+					shop.itemMargins.put(payload.itemId(), Math.clamp(payload.value(), 0, CareerLevels.SHOP_MARGINS.length - 1));
+				}
+			}
+			case ShopPayloads.OP_CLOSE -> {
+				found.profile().shops.remove(shop);
+				ShopGuard.removeLabel(level, shop);
+				CareerEngine.data(level.getServer()).markDirty();
+				player.closeContainer();
+				player.sendSystemMessage(Component.literal(Lang.tr("Loja fechada. Os itens continuam no baú."))
+						.withStyle(ChatFormatting.GOLD));
+				return;
+			}
+			default -> {
+				return;
+			}
+		}
+		CareerEngine.data(level.getServer()).markDirty();
+		Container container = CareerEngine.containerAt(level, shop.pos);
+		if (container != null) {
+			ShopGuard.updateLabel(level, shop, container);
+			sendPanel(player, level, found, container);
+		}
+	}
+
+	private static ShopGuard.Found byId(ServerPlayer player, int id) {
+		for (var entry : CareerEngine.data(player.level().getServer()).profiles.entrySet()) {
+			for (CareerData.Shop shop : entry.getValue().shops) {
+				if (shop.id == id) {
+					return new ShopGuard.Found(entry.getKey(), entry.getValue(), shop);
+				}
+			}
+		}
+		return null;
+	}
+
+	private static boolean hasStock(Container container) {
+		for (int slot = 0; slot < container.getContainerSize(); slot++) {
+			ItemStack stack = container.getItem(slot);
+			if (sellable(stack)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Item que a loja vende: do catálogo e "limpo" (sem dano, encantamento ou nome). */
+	public static boolean sellable(ItemStack stack) {
+		return !stack.isEmpty() && MarketEngine.isSellable(stack, stack.getItem())
+				&& MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()) != null;
+	}
+
+	// ------------------------------------------------------------------ outros jogadores
+
+	public static void openBuyer(ServerPlayer player, ServerLevel level, ShopGuard.Found found) {
+		sendBuyView(player, level, found, true, "", 0);
+	}
+
+	private static void sendBuyView(ServerPlayer player, ServerLevel level, ShopGuard.Found found, boolean open,
+			String message, int kind) {
+		CareerData.Shop shop = found.shop();
+		Container container = CareerEngine.containerAt(level, shop.pos);
+		List<ShopPayloads.BuyRow> rows = new ArrayList<>();
+		int marginPercent = CareerLevels.SHOP_MARGINS[Math.clamp(shop.margin, 0, CareerLevels.SHOP_MARGINS.length - 1)];
+		if (container != null) {
+			MarketData market = MarketEngine.data(level.getServer());
+			Map<Item, Integer> stock = new LinkedHashMap<>();
+			for (int slot = 0; slot < container.getContainerSize(); slot++) {
+				ItemStack stack = container.getItem(slot);
+				if (sellable(stack)) {
+					stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
+				}
+			}
+			stock.forEach((item, count) -> {
+				MarketCatalog.Entry entry = MarketCatalog.get(BuiltInRegistries.ITEM.getKey(item).toString());
+				rows.add(new ShopPayloads.BuyRow(new ItemStack(item), count,
+						MarketEngine.midPrice(market, entry) * (1.0 + shop.marginFor(entry.id())),
+						MarketEngine.buyPriceFor(player, market, entry)));
+			});
+		}
+		ServerPlayNetworking.send(player, new ShopPayloads.BuyView(open, shop.ownerName, shop.pos, marginPercent,
+				Economy.getBalance(level.getServer(), player.getUUID()), rows, message, kind));
+	}
+
+	private static void buy(ServerPlayer player, ShopPayloads.Buy payload) {
+		if (!(player.level() instanceof ServerLevel level)) {
+			return;
+		}
+		ShopGuard.Found found = ShopGuard.find(level, payload.pos());
+		if (found == null) {
+			return;
+		}
+		CareerData.Shop shop = found.shop();
+		if (!shop.sellToPlayers || found.owner().equals(player.getUUID())) {
+			sendBuyView(player, level, found, false, Lang.t("Essa loja não vende a jogadores agora.",
+					"This shop isn't selling to players right now."), 2);
+			return;
+		}
+		if (player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(payload.pos())) > com.cmsj.data.EconomySettings.shops().buyRange() * com.cmsj.data.EconomySettings.shops().buyRange()) {
+			sendBuyView(player, level, found, false, Lang.t("Chegue mais perto do baú.", "Get closer to the chest."), 2);
+			return;
+		}
+		MarketCatalog.Entry entry = MarketCatalog.get(payload.itemId());
+		Container container = CareerEngine.containerAt(level, shop.pos);
+		if (entry == null || container == null) {
+			return;
+		}
+		Item item = entry.item();
+		int available = 0;
+		for (int slot = 0; slot < container.getContainerSize(); slot++) {
+			ItemStack stack = container.getItem(slot);
+			if (MarketEngine.isSellable(stack, item)) {
+				available += stack.getCount();
+			}
+		}
+		int amount = Math.min(Math.min(Math.max(1, payload.amount()), available),
+				MarketEngine.inventorySpace(player.getInventory(), item));
+		String name = new ItemStack(item).getHoverName().getString();
+		if (available <= 0) {
+			sendBuyView(player, level, found, false, Lang.t("Acabou o estoque desse item.", "That item is sold out."), 2);
+			return;
+		}
+		if (amount <= 0) {
+			sendBuyView(player, level, found, false, Lang.tr("Inventário cheio."), 2);
+			return;
+		}
+		double unit = MarketEngine.midPrice(MarketEngine.data(level.getServer()), entry) * (1.0 + shop.marginFor(entry.id()));
+		long cost = (long) Math.ceil(unit * amount);
+		if (!Economy.add(level.getServer(), player.getUUID(), -cost)) {
+			sendBuyView(player, level, found, false, Lang.t("Falta dinheiro no bolso: custa ", "Not enough cash: it costs ")
+					+ Economy.format(cost) + ".", 2);
+			return;
+		}
+		// Tira do baú e entrega ao comprador.
+		int left = amount;
+		for (int slot = 0; slot < container.getContainerSize() && left > 0; slot++) {
+			ItemStack stack = container.getItem(slot);
+			if (MarketEngine.isSellable(stack, item)) {
+				int take = Math.min(left, stack.getCount());
+				container.removeItem(slot, take);
+				left -= take;
+			}
+		}
+		container.setChanged();
+		int toGive = amount;
+		while (toGive > 0) {
+			int count = Math.min(new ItemStack(item).getMaxStackSize(), toGive);
+			ItemStack stack = new ItemStack(item, count);
+			toGive -= count;
+			if (!player.getInventory().add(stack) && !stack.isEmpty()) {
+				player.spawnAtLocation(level, stack);
+			}
+		}
+
+		BankEngine.credit(level.getServer(), found.owner(), cost);
+		shop.soldTotal += amount;
+		shop.revenueTotal += cost;
+		shop.pendingRevenue += cost;
+		shop.pendingSold += amount;
+		CareerEngine.onShopSale(level.getServer(), found.owner(), entry, amount, cost);
+		CareerEngine.data(level.getServer()).markDirty();
+		ShopGuard.updateLabel(level, shop, container);
+
+		ServerPlayer owner = level.getServer().getPlayerList().getPlayer(found.owner());
+		final int sold = amount;
+		if (owner != null) {
+			Lang.say(owner, () -> Component.literal(Lang.t("[Loja] ", "[Shop] ") + player.getName().getString()
+					+ Lang.t(" comprou ", " bought ") + sold + "× " + name + ": ").withStyle(ChatFormatting.GREEN)
+					.append(Component.literal("+" + Economy.format(cost)).withStyle(ChatFormatting.GOLD)));
+		}
+		sendBuyView(player, level, found, false, Lang.t("Comprou ", "Bought ") + amount + "× " + name
+				+ Lang.t(" por ", " for ") + Economy.format(cost) + ".", 1);
+	}
+}

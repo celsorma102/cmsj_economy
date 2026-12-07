@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:career_50",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:dragon_egg"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.prestige.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.prestige.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

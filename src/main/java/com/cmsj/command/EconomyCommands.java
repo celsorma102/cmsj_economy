@@ -1,0 +1,200 @@
+package com.cmsj.command;
+
+import com.cmsj.Lang;
+import com.cmsj.bank.BankEngine;
+import com.cmsj.market.AuctionEngine;
+import com.cmsj.market.MarketCatalog;
+import com.cmsj.economy.Economy;
+import com.cmsj.network.MarketNetworking;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
+import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.GameProfileArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.NameAndId;
+
+import java.util.Collection;
+
+public final class EconomyCommands {
+	private static final SimpleCommandExceptionType ERROR_SINGLE_PLAYER =
+			new SimpleCommandExceptionType(Component.literal("Escolha apenas um jogador."));
+
+	private EconomyCommands() {
+	}
+
+	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		dispatcher.register(Commands.literal("balance")
+				.executes(EconomyCommands::balanceSelf)
+				.then(Commands.argument("player", GameProfileArgument.gameProfile())
+						.executes(EconomyCommands::balanceOther)));
+
+		dispatcher.register(Commands.literal("pay")
+				.then(Commands.argument("player", GameProfileArgument.gameProfile())
+						.then(Commands.argument("amount", LongArgumentType.longArg(1, Long.MAX_VALUE / 100))
+								.executes(EconomyCommands::pay))));
+
+		for (String name : new String[]{"mercado", "market"}) {
+			dispatcher.register(Commands.literal(name)
+					.executes(ctx -> {
+						ServerPlayer player = ctx.getSource().getPlayerOrException();
+						Lang.run(player, () -> MarketNetworking.sendSnapshot(player, true));
+						return 1;
+					}));
+		}
+
+		// Jornal do dia.
+		for (String name : new String[] {"jornal", "news"}) {
+			dispatcher.register(Commands.literal(name)
+					.executes(ctx -> {
+						com.cmsj.news.NewsEngine.open(ctx.getSource().getPlayerOrException());
+						return 1;
+					})
+					// Admin: fecha a edição agora (começa o evento do boato, se for verdadeiro, e sorteia outro).
+					.then(Commands.literal("novaedicao")
+							.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+							.executes(ctx -> {
+								var server = ctx.getSource().getServer();
+								com.cmsj.news.NewsEngine.newDay(server, com.cmsj.market.MarketEngine.data(server), true);
+								var news = com.cmsj.news.NewsEngine.data(server);
+								ctx.getSource().sendSuccess(() -> Component.literal("Nova edição: dia " + news.edition.day()
+										+ " • boato: " + (news.rumorEvent.isEmpty() ? "nenhum" : news.rumorEvent
+										+ (news.rumorTrue ? " (verdadeiro)" : " (falso)"))), true);
+								return 1;
+							})));
+		}
+
+		// Ranking semanal de lojistas.
+		for (String name : new String[] {"lojas", "shops"}) {
+			dispatcher.register(Commands.literal(name).executes(ctx -> {
+				ServerPlayer player = ctx.getSource().getPlayer();
+				java.util.UUID viewer = player == null ? new java.util.UUID(0, 0) : player.getUUID();
+				var lines = com.cmsj.Lang.as(player, () ->
+						com.cmsj.career.ShopRanking.describe(ctx.getSource().getServer(), viewer));
+				for (Component line : lines) {
+					ctx.getSource().sendSuccess(() -> line, false);
+				}
+				return 1;
+			}));
+		}
+
+		// Admin: abre um leilão agora (para testar).
+		dispatcher.register(Commands.literal("leilao")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.executes(ctx -> {
+					var data = AuctionEngine.data(ctx.getSource().getServer());
+					if (data.auctions.size() >= com.cmsj.data.EconomySettings.market().maxAuctions()) {
+						ctx.getSource().sendFailure(Component.literal("Já há " + com.cmsj.data.EconomySettings.market().maxAuctions() + " leilões abertos."));
+						return 0;
+					}
+					AuctionEngine.start(ctx.getSource().getServer(), data);
+					return 1;
+				}));
+
+		// Admin: confere o que os datapacks montaram (catálogo e settings.json).
+		dispatcher.register(Commands.literal("economia")
+				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.then(Commands.literal("item")
+						.then(Commands.argument("id", StringArgumentType.greedyString())
+								.executes(ctx -> catalogItem(ctx, StringArgumentType.getString(ctx, "id")))))
+				.then(Commands.literal("config").executes(ctx -> {
+					String json = com.cmsj.data.EconomySettings.Values.CODEC
+							.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, com.cmsj.data.EconomySettings.get())
+							.result().map(Object::toString).orElse("?");
+					ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("settings.json (só o que difere do padrão): ",
+							"settings.json (only what differs from default): ")).append(Component.literal(json).withStyle(ChatFormatting.GRAY)), false);
+					return 1;
+				}))
+				.then(Commands.literal("catalogo").executes(ctx -> {
+					int total = MarketCatalog.all().size();
+					ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("Catálogo: " + total + " itens negociáveis.",
+							"Catalog: " + total + " tradeable items.")), false);
+					return total;
+				})));
+	}
+
+	private static int catalogItem(CommandContext<CommandSourceStack> ctx, String raw) {
+		String id = raw.contains(":") ? raw.trim() : "minecraft:" + raw.trim();
+		MarketCatalog.Entry entry = MarketCatalog.get(id);
+		if (entry == null) {
+			ctx.getSource().sendFailure(Component.literal(Lang.t(id + " não está no catálogo.", id + " is not in the catalog.")));
+			return 0;
+		}
+		ctx.getSource().sendSuccess(() -> Component.literal(id + ": " + entry.category().name().toLowerCase(java.util.Locale.ROOT)
+				+ Lang.t(" • base ", " • base ") + Economy.format(entry.basePrice())
+				+ (entry.buyPremium() != 1.0 ? " • buy_premium " + entry.buyPremium() : "")), false);
+		return 1;
+	}
+
+	private static int balanceSelf(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		ServerPlayer player = ctx.getSource().getPlayerOrException();
+		long balance = Economy.getBalance(ctx.getSource().getServer(), player.getUUID());
+		long account = BankEngine.account(ctx.getSource().getServer(), player.getUUID());
+		ctx.getSource().sendSuccess(() -> Component.literal("No bolso: ")
+				.append(money(balance))
+				.append(Component.literal(" • Conta corrente: "))
+				.append(money(account)), false);
+		return (int) Math.min(balance / 100, Integer.MAX_VALUE);
+	}
+
+	private static int balanceOther(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		NameAndId target = singleProfile(ctx);
+		long balance = Economy.getBalance(ctx.getSource().getServer(), target.id());
+		ctx.getSource().sendSuccess(() -> Component.literal("Saldo de " + target.name() + ": ")
+				.append(money(balance)), false);
+		return (int) Math.min(balance / 100, Integer.MAX_VALUE);
+	}
+
+	private static int pay(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		CommandSourceStack source = ctx.getSource();
+		ServerPlayer sender = source.getPlayerOrException();
+		NameAndId target = singleProfile(ctx);
+		// O comando recebe dólares inteiros; a economia guarda centavos.
+		long amount = LongArgumentType.getLong(ctx, "amount") * 100;
+		MinecraftServer server = source.getServer();
+
+		Economy.TransferResult result = Economy.transfer(server, sender.getUUID(), target.id(), amount);
+		switch (result) {
+			case SUCCESS -> {
+				source.sendSuccess(() -> Component.literal(Lang.tr("Você enviou "))
+						.append(money(amount))
+						.append(Lang.tr(" para ") + target.name() + Lang.tr(". Saldo atual: "))
+						.append(money(Economy.getBalance(server, sender.getUUID()))), false);
+
+				ServerPlayer receiver = server.getPlayerList().getPlayer(target.id());
+				if (receiver != null) {
+					receiver.sendSystemMessage(Component.literal(Lang.tr("Você recebeu "))
+							.append(money(amount))
+							.append(Lang.tr(" de ") + sender.getGameProfile().name() + "."));
+				}
+				return 1;
+			}
+			case SAME_ACCOUNT -> source.sendFailure(Component.literal(Lang.tr("Você não pode pagar a si mesmo.")));
+			case INSUFFICIENT_FUNDS -> source.sendFailure(Component.literal(Lang.tr("Saldo insuficiente. Você tem "))
+					.append(Economy.format(Economy.getBalance(server, sender.getUUID())))
+					.append("."));
+			case OVERFLOW -> source.sendFailure(Component.literal(target.name() + Lang.tr(" não pode receber esse valor.")));
+			case INVALID_AMOUNT -> source.sendFailure(Component.literal(Lang.tr("Valor inválido.")));
+		}
+		return 0;
+	}
+
+	private static NameAndId singleProfile(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+		Collection<NameAndId> profiles = GameProfileArgument.getGameProfiles(ctx, "player");
+		if (profiles.size() != 1) {
+			throw ERROR_SINGLE_PLAYER.create();
+		}
+		return profiles.iterator().next();
+	}
+
+	private static Component money(long amount) {
+		return Component.literal(Economy.format(amount)).withStyle(ChatFormatting.GOLD);
+	}
+}

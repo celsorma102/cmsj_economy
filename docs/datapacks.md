@@ -1,0 +1,98 @@
+# Personalizando o CMSJ Economy com datapacks
+
+Tudo abaixo é relido com `/reload`, sem reiniciar o servidor. Para conferir o resultado:
+
+- `/economia catalogo`: quantos itens o mercado tem.
+- `/economia item <id>`: categoria, preço base e ágio de um item.
+- `/economia config`: o que o `settings.json` mudou em relação ao padrão.
+
+Erros (item inexistente, JSON inválido) aparecem no log do servidor e não derrubam o resto.
+
+## 1. Catálogo do mercado
+
+Arquivos em `data/<namespace>/cmsj_economy/market_items/*.json`. O mod traz um arquivo por
+categoria, como `cmsj_economy:ores` e `cmsj_economy:blocks`.
+
+```json
+{
+  "category": "ores",
+  "items": {
+    "minecraft:coal": 60,
+    "minecraft:diamond": { "price": 15000, "buy_premium": 2.0 },
+    "#c:ingots": { "price": 400 },
+    "create:brass_ingot": { "price": 500, "category": "ores" }
+  },
+  "remove": ["minecraft:dirt", "#minecraft:logs"]
+}
+```
+
+| Campo | O que faz |
+|---|---|
+| `category` | Categoria padrão do arquivo. Valores: `blocks`, `ores`, `tools`, `combat`, `redstone`, `farming`, `food`, `mob_drops`, `misc`. |
+| `items` | Mapa de item → preço base **em centavos** (`60` = $0,60). Aceita a forma longa com `price`, `buy_premium` e `category`. |
+| `buy_premium` | Multiplicador só no preço de compra (padrão `1.0`). Serve para itens de progressão. |
+| `#tag` | Coloca todos os itens da tag no mercado com aquele preço. |
+| `remove` | Ids ou `#tags` que saem do mercado. |
+
+**Ordem de prioridade:**
+1. Primeiro entram as entradas por tag.
+2. Depois as entradas por id, que sempre vencem as de tag.
+3. Por fim, as remoções e a tag `not_sellable`.
+
+Entre arquivos, os que vêm depois na ordem alfabética do id vencem.
+
+**Substituir um arquivo do mod:** crie um arquivo no mesmo caminho, por exemplo
+`data/cmsj_economy/cmsj_economy/market_items/ores.json`. Ele toma o lugar do original inteiro.
+
+Os mundos existentes continuam funcionando: se o preço base de um item mudar, o histórico do gráfico é
+reescalado na mesma proporção.
+
+## 2. `settings.json`
+
+Fica em `data/cmsj_economy/cmsj_economy/settings.json`. Os datapacks **se somam**: traga só o que quer
+mudar. Por exemplo, um pack com apenas isto deixa os outros campos no padrão:
+
+```json
+{ "bank": { "max_loans": 5, "loan_rate_per_hour": 0.003 } }
+```
+
+Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão são:
+
+| Seção | Campo | Padrão | |
+|---|---|---|---|
+| bank | `starting_balance` | 0 | Dinheiro do jogador novo |
+| bank | `death_loss` | 0.9 | Fração do bolso perdida ao morrer |
+| bank | `max_loans` | 2 | Empréstimos ao mesmo tempo |
+| bank | `loan_days` | 3 | Prazo do empréstimo |
+| bank | `loan_rate_per_hour` | 0.0025 | Juros compostos por hora |
+| bank | `overdue_rate_per_hour` | 0.005 | Juros depois do vencimento |
+| bank | `stock_fee` | 0.005 | Corretagem das ações |
+| bank | `dividend_month_days` | 7 | Dias de um "mês" de dividendos |
+| market | `event_chance_per_day` | 0.45 | Chance de evento (escassez, alta) por dia |
+| market | `max_events` | 2 | Eventos ao mesmo tempo |
+| market | `price_min_multiplier` / `price_max_multiplier` | 0.25 / 4.0 | Limites do preço em relação à base |
+| market | `auction_chance_per_hour` / `max_auctions` | 0.03 / 3 | Leilões |
+| contracts | `board_min` / `board_per_extra_player` / `board_max` | 6 / 2 / 16 | Tamanho do quadro |
+| contracts | `new_contract_chance_per_hour` | 0.35 | Chance de surgir contrato a cada hora |
+| shops | `player_buy_range` | 8.0 | Distância para comprar de outro jogador |
+| shops | `village_radius` / `caixa_radius` | 48 / 8 | Alcance dos bônus de vila e de Caixa |
+| shops | `ranking_days` | 7 | Duração da semana do ranking |
+| shops | `ranking_prizes` | [50000, 25000, 10000] | Prêmios do 1º, 2º, 3º... (pode ter mais ou menos) |
+| news | `edition_price` / `ad_price` / `ad_hours` | 200 / 2000 / 24 | Jornal e classificados |
+| news | `fake_rumor_chance` | 0.3 | Chance de boato falso num dia calmo |
+
+Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor.
+
+## 3. Tags
+
+| Tag | Tipo | Padrão | O que faz |
+|---|---|---|---|
+| `cmsj_economy:shop_containers` | bloco | baú, baú com armadilha, barril, baús de cobre | Blocos que podem virar loja. Blocos de outros mods precisam guardar 27 itens ou mais. |
+| `cmsj_economy:not_sellable` | item | vazia | Itens que nunca entram no mercado, mesmo que estejam no catálogo. |
+| `cmsj_economy:village_poi` | ponto de interesse | `minecraft:meeting` (sino) | O que conta como vila no bônus de clientes. |
+
+Exemplo, `data/cmsj_economy/tags/item/not_sellable.json`:
+
+```json
+{ "values": ["minecraft:elytra", "#minecraft:music_discs"] }
+```

@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:root",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "cmsj_economy:caixa"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.use_caixa.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.use_caixa.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

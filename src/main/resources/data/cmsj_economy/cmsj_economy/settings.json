@@ -1,0 +1,39 @@
+{
+  "bank": {
+    "starting_balance": 0,
+    "death_loss": 0.9,
+    "max_loans": 2,
+    "loan_days": 3,
+    "loan_rate_per_hour": 0.0025,
+    "overdue_rate_per_hour": 0.005,
+    "stock_fee": 0.005,
+    "dividend_month_days": 7
+  },
+  "market": {
+    "event_chance_per_day": 0.45,
+    "max_events": 2,
+    "price_min_multiplier": 0.25,
+    "price_max_multiplier": 4.0,
+    "auction_chance_per_hour": 0.03,
+    "max_auctions": 3
+  },
+  "contracts": {
+    "board_min": 6,
+    "board_per_extra_player": 2,
+    "board_max": 16,
+    "new_contract_chance_per_hour": 0.35
+  },
+  "shops": {
+    "player_buy_range": 8.0,
+    "village_radius": 48,
+    "caixa_radius": 8,
+    "ranking_days": 7,
+    "ranking_prizes": [50000, 25000, 10000]
+  },
+  "news": {
+    "edition_price": 200,
+    "ad_price": 2000,
+    "ad_hours": 24,
+    "fake_rumor_chance": 0.3
+  }
+}

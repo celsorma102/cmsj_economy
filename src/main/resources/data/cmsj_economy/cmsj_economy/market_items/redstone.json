@@ -1,0 +1,30 @@
+{
+  "category": "redstone",
+  "items": {
+    "minecraft:stone_button": 10,
+    "minecraft:lever": 20,
+    "minecraft:redstone": 50,
+    "minecraft:redstone_torch": 60,
+    "minecraft:dropper": 120,
+    "minecraft:note_block": 120,
+    "minecraft:rail": 150,
+    "minecraft:repeater": 200,
+    "minecraft:target": 200,
+    "minecraft:observer": 300,
+    "minecraft:comparator": 350,
+    "minecraft:tnt": 350,
+    "minecraft:dispenser": 400,
+    "minecraft:redstone_block": 450,
+    "minecraft:detector_rail": 450,
+    "minecraft:piston": 450,
+    "minecraft:redstone_lamp": 500,
+    "minecraft:daylight_detector": 550,
+    "minecraft:sticky_piston": 560,
+    "minecraft:honey_block": 600,
+    "minecraft:powered_rail": 750,
+    "minecraft:slime_block": 900,
+    "minecraft:minecart": 1850,
+    "minecraft:hopper": 1900,
+    "minecraft:crafter": 2000
+  }
+}

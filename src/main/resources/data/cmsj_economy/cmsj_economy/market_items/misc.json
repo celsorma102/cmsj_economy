@@ -1,0 +1,30 @@
+{
+  "category": "misc",
+  "items": {
+    "minecraft:torch": 10,
+    "minecraft:paper": 10,
+    "minecraft:ladder": 20,
+    "minecraft:scaffolding": 20,
+    "minecraft:glass_bottle": 30,
+    "minecraft:crafting_table": 40,
+    "minecraft:flower_pot": 60,
+    "minecraft:furnace": 70,
+    "minecraft:chest": 80,
+    "minecraft:barrel": 80,
+    "minecraft:item_frame": 100,
+    "minecraft:firework_rocket": 100,
+    "minecraft:book": 120,
+    "minecraft:painting": 120,
+    "minecraft:white_bed": 250,
+    "minecraft:lantern": 350,
+    "minecraft:bookshelf": 450,
+    "minecraft:experience_bottle": {"price": 500, "buy_premium": 3.0},
+    "minecraft:brewing_stand": {"price": 900, "buy_premium": 4.0},
+    "minecraft:map": 1650,
+    "minecraft:bell": 4000,
+    "minecraft:ender_chest": {"price": 14000, "buy_premium": 3.0},
+    "minecraft:anvil": {"price": 12000, "buy_premium": 2.0},
+    "minecraft:enchanting_table": {"price": 38000, "buy_premium": 3.0},
+    "minecraft:beacon": {"price": 200000, "buy_premium": 2.0}
+  }
+}

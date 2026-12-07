@@ -1,0 +1,23 @@
+{
+  "category": "farming",
+  "items": {
+    "minecraft:wheat_seeds": 3,
+    "minecraft:bamboo": 3,
+    "minecraft:kelp": 3,
+    "minecraft:melon_slice": 6,
+    "minecraft:sugar_cane": 10,
+    "minecraft:sweet_berries": 10,
+    "minecraft:carrot": 12,
+    "minecraft:potato": 12,
+    "minecraft:beetroot": 12,
+    "minecraft:cactus": 12,
+    "minecraft:wheat": 15,
+    "minecraft:bone_meal": 15,
+    "minecraft:egg": 15,
+    "minecraft:oak_sapling": 15,
+    "minecraft:cocoa_beans": 20,
+    "minecraft:pumpkin": 40,
+    "minecraft:nether_wart": {"price": 40, "buy_premium": 5.0},
+    "minecraft:hay_block": 140
+  }
+}

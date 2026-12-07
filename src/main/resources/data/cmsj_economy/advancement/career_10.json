@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:first_sale",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:experience_bottle"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.career_10.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.career_10.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

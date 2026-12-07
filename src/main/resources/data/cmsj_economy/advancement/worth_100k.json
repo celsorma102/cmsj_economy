@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:worth_10k",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:diamond_block"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.worth_100k.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.worth_100k.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:root",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:bell"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.auction_won.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.auction_won.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:root",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:totem_of_undying"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.died_rich.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.died_rich.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": true
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

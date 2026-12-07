@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:root",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:writable_book"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.first_contract.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.first_contract.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

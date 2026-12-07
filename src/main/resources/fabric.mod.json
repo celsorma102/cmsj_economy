@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "cmsj_economy",
+	"version": "${version}",
+	"name": "CMSJ_economy",
+	"description": "Economia completa: mercado dinâmico, contratos, carreira, banco, bolsa e leilões. Modelo do Caixa: \"Minecraft ATM\" by lol_nl, licenciado sob CC BY 4.0.",
+	"authors": [
+		"Me!"
+	],
+	"contact": {
+		"homepage": "https://fabricmc.net/",
+		"sources": "https://github.com/FabricMC/fabric-example-mod"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/cmsj_economy/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.cmsj.CMSJ_economy"
+		],
+		"client": [
+			"com.cmsj.client.CMSJ_economyClient"
+		]
+	},
+	"mixins": [
+		"cmsj_economy.mixins.json",
+		{
+			"config": "cmsj_economy.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

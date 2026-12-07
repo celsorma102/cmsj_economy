@@ -1,0 +1,22 @@
+{
+  "category": "food",
+  "items": {
+    "minecraft:cookie": 10,
+    "minecraft:apple": 30,
+    "minecraft:baked_potato": 35,
+    "minecraft:bread": 50,
+    "minecraft:cooked_cod": 50,
+    "minecraft:cooked_chicken": 60,
+    "minecraft:cooked_mutton": 60,
+    "minecraft:cooked_salmon": 70,
+    "minecraft:cooked_beef": 80,
+    "minecraft:cooked_porkchop": 80,
+    "minecraft:mushroom_stew": 90,
+    "minecraft:pumpkin_pie": 90,
+    "minecraft:honey_bottle": 120,
+    "minecraft:cake": 300,
+    "minecraft:golden_carrot": 700,
+    "minecraft:golden_apple": {"price": 6200, "buy_premium": 2.0},
+    "minecraft:enchanted_golden_apple": {"price": 150000, "buy_premium": 2.0}
+  }
+}

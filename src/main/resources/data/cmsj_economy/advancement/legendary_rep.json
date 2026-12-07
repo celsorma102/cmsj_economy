@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:contracts_10",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:nether_star"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.legendary_rep.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.legendary_rep.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

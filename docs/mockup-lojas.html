@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Mockup — Lojas de baú (CMSJ Economy)</title>
+<style>
+  :root {
+    --bg:#0E1117; --panel:#171C24; --panel2:#1F2530; --hover:#2A3240; --border:#343D4C;
+    --gold:#E8B23A; --green:#4CD07D; --red:#E5534B; --purple:#B57BFF; --blue:#5AA9E6;
+    --text:#E6E9EF; --muted:#8B95A5; --dis:#4A5260;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px; background:#2b2f36; color:var(--text);
+         font:14px/1.25 "Consolas","Courier New",monospace; }
+  h1 { font:600 22px system-ui,sans-serif; margin:0 0 4px; }
+  h2 { font:600 17px system-ui,sans-serif; margin:40px 0 6px; }
+  p.note { font:14px/1.5 system-ui,sans-serif; color:#c9ced8; max-width:880px; margin:4px 0 14px; }
+  .screen { width:880px; height:512px; background:var(--bg); border:2px solid var(--border);
+            position:relative; box-shadow:0 10px 40px #0008; }
+  .title { position:absolute; left:16px; top:10px; font-weight:bold; color:var(--gold); }
+  .wallet { position:absolute; right:16px; top:10px; color:var(--muted); }
+  .wallet b { color:var(--green); font-weight:normal; }
+  .tabs { position:absolute; left:16px; top:44px; display:flex; gap:6px; }
+  .tab { background:var(--panel); padding:7px 12px 6px; color:var(--muted); border-bottom:4px solid transparent; }
+  .tab.on { background:var(--panel2); color:var(--text); border-color:var(--gold); }
+  .body { position:absolute; left:16px; right:16px; top:84px; bottom:52px; }
+  .foot { position:absolute; left:16px; right:16px; bottom:14px; color:var(--muted); font-size:13px; }
+  .pnl { background:var(--panel); }
+  .muted { color:var(--muted); } .dis { color:var(--dis); } .gold { color:var(--gold); }
+  .green { color:var(--green); } .red { color:var(--red); } .blue { color:var(--blue); } .purple{color:var(--purple);}
+  .btn { display:inline-block; padding:5px 10px; background:#26402F; color:#F2F4F8; border:1px solid var(--green); }
+  .btn.blue { background:#22384A; border-color:var(--blue); }
+  .btn.red { background:#45272A; border-color:var(--red); }
+  .btn.gold { background:#4A3B1C; border-color:var(--gold); }
+  .btn.off { background:var(--panel2); border-color:var(--border); color:var(--dis); }
+  .dot { display:inline-block; width:8px; height:8px; margin-right:6px; }
+  .bar { height:6px; background:var(--panel2); position:relative; }
+  .bar i { position:absolute; left:0; top:0; bottom:0; }
+  .icon { width:32px; height:32px; display:inline-flex; align-items:center; justify-content:center;
+          font-size:20px; background:var(--panel2); border:1px solid var(--border); position:relative; }
+  .icon s { position:absolute; right:1px; bottom:-2px; font-size:12px; text-decoration:none; color:#fff;
+            text-shadow:1px 1px 0 #000; }
+  .chip { display:inline-block; padding:2px 7px; background:var(--panel2); margin:0 4px 4px 0; font-size:13px; }
+  .seg { display:flex; } .seg span { flex:1; text-align:center; padding:5px 0; background:var(--panel2); border:1px solid var(--border); margin-right:-1px; color:var(--muted); }
+  .seg span.on { background:#22384A; border-color:var(--blue); color:var(--text); }
+  .callout { position:absolute; background:#FFE08A; color:#1b1b1b; font:12.5px/1.35 system-ui,sans-serif;
+             padding:5px 8px; border-radius:6px; max-width:230px; box-shadow:0 3px 10px #0006; z-index:5; }
+  .callout b { font-weight:700; }
+  .num { position:absolute; width:22px; height:22px; border-radius:50%; background:#FFE08A; color:#1b1b1b;
+         font:700 13px/22px system-ui; text-align:center; z-index:6; box-shadow:0 2px 6px #0006; }
+  .legend { font:14px/1.6 system-ui,sans-serif; color:#d8dce4; max-width:880px; margin-top:12px; }
+  .legend li { margin-bottom:2px; }
+  .legend b { color:#FFE08A; }
+</style>
+</head>
+<body>
+
+<h1>Lojas de baú: nova interface (mockup para aprovação)</h1>
+<p class="note">
+  As telas estão no tamanho real do mercado (440×256), ampliadas 2×, com as mesmas cores do mod. Os ícones dos itens são
+  ilustrativos: no jogo aparecem os ícones reais. As bolinhas amarelas numeradas são notas de design e não aparecem no jogo.
+</p>
+
+<!-- ======================================================= TELA 1 -->
+<h2>1. Clicar no próprio baú-loja (dono)</h2>
+<p class="note">
+  Com o botão direito no baú da sua loja, abre <b>a tela da loja</b>, não a do baú comum. À esquerda fica o painel de
+  gestão; à direita, os slots do baú e o seu inventário, para repor o estoque arrastando itens, como num baú normal.
+  Um baú duplo mostra 6 linhas. Passar o mouse num item do baú mostra o preço que o cliente paga.
+</p>
+<style>
+  .sl { width:36px;height:36px;background:#8B8B8B;border:2px solid;border-color:#373737 #fff #fff #373737;
+        display:inline-flex;align-items:center;justify-content:center;font-size:19px;position:relative;margin:0; }
+  .sl s { position:absolute;right:2px;bottom:0;font-size:12px;text-decoration:none;color:#fff;text-shadow:1px 1px 0 #3f3f3f; }
+  .grid9 { display:grid;grid-template-columns:repeat(9,36px); }
+  .vpanel { background:#C6C6C6;border:3px solid;border-color:#fff #555 #555 #fff;padding:10px 12px;color:#3f3f3f; }
+  .tip { position:absolute;background:#100010F0;border:2px solid #2d0a63;padding:6px 8px;font-size:13px;line-height:1.45;z-index:4;color:#fff; }
+</style>
+<div class="screen" style="background:#00000099;">
+  <!-- painel de gestão -->
+  <div class="pnl" style="position:absolute;left:28px;top:36px;width:330px;height:440px;padding:10px 12px;border:2px solid var(--border);background:var(--bg)">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="gold"><b>🛒 Loja 1</b></span><span class="green">● Aberta</span>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:2px;">120 64 -35 • Overworld • Loja 1 de 3</div>
+
+    <div style="display:flex;gap:6px;margin-top:10px;">
+      <div style="flex:1;background:var(--panel2);padding:4px 6px;"><div class="muted" style="font-size:12px">Última hora</div><div class="gold">+$38,20</div></div>
+      <div style="flex:1;background:var(--panel2);padding:4px 6px;"><div class="muted" style="font-size:12px">Hoje</div><div class="gold">+$412</div></div>
+      <div style="flex:1;background:var(--panel2);padding:4px 6px;"><div class="muted" style="font-size:12px">Total</div><div class="gold">$6.930</div></div>
+    </div>
+    <div style="background:var(--panel2);padding:4px 6px;margin-top:6px;">
+      <div class="muted" style="font-size:12px">Vendas nas últimas 24h</div>
+      <svg width="100%" height="30" viewBox="0 0 100 18" preserveAspectRatio="none">
+        <polyline fill="none" stroke="#E8B23A" stroke-width="1.4"
+          points="0,15 4,12 8,14 12,9 17,11 21,7 25,10 29,6 33,9 38,5 42,8 46,4 50,7 54,10 58,6 63,8 67,3 71,6 75,9 79,5 83,7 88,2 92,6 96,4 100,5"/>
+      </svg>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;margin-top:10px;">
+      <span class="muted">Clientes por hora</span><span><b>≈5</b> <span class="muted">(4–6)</span></span>
+    </div>
+    <div style="margin-top:4px;">
+      <span class="chip">Base 2</span><span class="chip blue">Nível +1</span><span class="chip green">Vila +1</span>
+      <span class="chip dis">Caixa +0</span><span class="chip purple">Fregueses +1</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="muted" style="font-size:12px;width:104px">Fidelidade 58%</span>
+      <div class="bar" style="flex:1"><i style="width:58%;background:var(--purple)"></i></div>
+    </div>
+
+    <div class="muted" style="font-size:12px;margin:12px 0 3px;">Margem <span class="dis">• 78% dos clientes compram</span></div>
+    <div class="seg"><span>0%</span><span class="on">+10%</span><span>+25%</span><span>+50%</span></div>
+
+    <div style="display:flex;gap:6px;margin-top:10px;">
+      <div class="btn" style="flex:1;text-align:center">✔ Vende a jogadores</div>
+      <div class="btn red" style="text-align:center">Fechar loja</div>
+    </div>
+    <div class="green" style="font-size:12px;margin-top:8px;">🔒 Trancada: só você abre e quebra este baú</div>
+  </div>
+
+  <!-- baú + inventário (estilo vanilla) -->
+  <div class="vpanel" style="position:absolute;left:378px;top:36px;width:356px;height:440px;">
+    <div style="font-size:14px;margin-bottom:4px">Estoque da loja</div>
+    <div class="grid9"><div class="sl" style="outline:2px solid #E8B23A;z-index:2">💎<s>12</s></div><div class="sl">🟫<s>64</s></div><div class="sl">🟫<s>64</s></div><div class="sl">🍞<s>40</s></div><div class="sl"></div><div class="sl">⚙<s>23</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl">🌾<s>9</s></div><div class="sl" style="background:#5a2626">🪨<s>64</s></div><div class="sl"></div><div class="sl">🥕<s>17</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl">🔥<s>5</s></div><div class="sl">🪵<s>32</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div></div>
+    <div style="font-size:14px;margin:10px 0 4px">Inventário</div>
+    <div class="grid9"><div class="sl">⛏<s>1</s></div><div class="sl">🗡<s>1</s></div><div class="sl"></div><div class="sl">🍞<s>12</s></div><div class="sl">💎<s>4</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl">🟫<s>64</s></div><div class="sl">🟫<s>30</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl">🌾<s>22</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div></div>
+    <div class="grid9" style="margin-top:8px"><div class="sl">⛏<s>1</s></div><div class="sl">🗡<s>1</s></div><div class="sl">🪓<s>1</s></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl"></div><div class="sl">🍖<s>16</s></div></div>
+  </div>
+
+  <!-- tooltip -->
+  <div class="tip" style="left:448px;top:112px;">
+    <div>Diamante ×12</div>
+    <div style="color:#FFD34A">Cliente paga $61,40 / un.</div>
+    <div style="color:#aaa">Mercado: compra $72,10 • venda $49,30</div>
+    <div style="color:#aaa">Até 3 por cliente</div>
+  </div>
+
+  <div class="num" style="left:16px;top:24px">1</div>
+  <div class="num" style="left:16px;top:330px">2</div>
+  <div class="num" style="left:744px;top:46px">3</div>
+</div>
+<ol class="legend">
+  <li><b>Painel da loja:</b> mostra o status, o que a loja vendeu (última hora, hoje e total), um gráfico das últimas
+      24h e os clientes por hora, explicando de onde vem cada um.</li>
+  <li><b>Controles:</b> a margem tem 4 botões e mostra quantos clientes aceitam o preço. Dá para ligar ou desligar a
+      venda a jogadores e fechar a loja. Os itens ficam no baú.</li>
+  <li><b>Estoque:</b> os slots são os do próprio baú. O tooltip mostra o preço de cada item, e o que não vende fica
+      com o fundo vermelho.</li>
+</ol>
+
+<!-- ======================================================= TELA 2 -->
+<h2>2. Comprar da loja de outro jogador</h2>
+<p class="note">
+  Clicar com o botão direito no baú-loja de outro jogador abre esta tela em vez do baú. O comprador paga com o bolso e o
+  dinheiro vai para a conta do dono. O preço é o mesmo que os clientes NPC pagam.
+</p>
+<div class="screen">
+  <div class="title">Loja de Steve <span class="muted" style="font-weight:normal">• Loja 1</span></div>
+  <div class="wallet">Seu bolso <b>$1.284,50</b></div>
+
+  <div class="body" style="top:44px;">
+    <div class="pnl" style="position:absolute;left:0;top:0;width:520px;bottom:0;padding:10px;">
+      <div class="muted" style="margin-bottom:8px;">À venda <span class="dis">• 8 itens • margem +10%</span></div>
+      <div style="display:grid;grid-template-columns:repeat(6,76px);gap:8px;">
+        <div style="background:var(--hover);outline:2px solid var(--gold);padding:6px;text-align:center"><div class="icon">💎<s>12</s></div><div class="gold" style="font-size:12px;margin-top:3px">$61,40</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🟫<s>64</s></div><div class="gold" style="font-size:12px;margin-top:3px">$0,90</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🍞<s>40</s></div><div class="gold" style="font-size:12px;margin-top:3px">$2,10</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">⚙<s>23</s></div><div class="gold" style="font-size:12px;margin-top:3px">$7,70</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🌾<s>9</s></div><div class="gold" style="font-size:12px;margin-top:3px">$1,20</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🪵<s>32</s></div><div class="gold" style="font-size:12px;margin-top:3px">$0,60</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🥕<s>17</s></div><div class="gold" style="font-size:12px;margin-top:3px">$0,80</div></div>
+        <div style="background:var(--panel2);padding:6px;text-align:center"><div class="icon">🔥<s>5</s></div><div class="gold" style="font-size:12px;margin-top:3px">$3,40</div></div>
+      </div>
+    </div>
+
+    <div class="pnl" style="position:absolute;left:528px;right:0;top:0;bottom:0;padding:10px;">
+      <div style="display:flex;gap:8px;align-items:center;"><div class="icon">💎</div><div><b>Diamante</b><div class="muted" style="font-size:12px">12 no baú</div></div></div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;"><span class="muted">Preço un.</span><span class="gold">$61,40</span></div>
+      <div style="display:flex;justify-content:space-between;margin-top:4px;"><span class="muted">No mercado</span><span>$72,10 <span class="green" style="font-size:12px">-15%</span></span></div>
+      <div class="muted" style="margin-top:16px;font-size:12px">Quantidade</div>
+      <div style="display:flex;gap:4px;margin-top:4px;align-items:center;">
+        <span class="btn off">-</span><span style="flex:1;text-align:center;background:var(--panel2);padding:5px 0">3</span><span class="btn off">+</span>
+        <span class="btn off">Máx</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;"><span class="muted">Total</span><span class="gold"><b>$184,20</b></span></div>
+      <div class="btn" style="position:absolute;left:10px;right:10px;bottom:10px;text-align:center;padding:8px 0">Comprar 3× Diamante</div>
+    </div>
+  </div>
+  <div class="foot">Os itens vão para o seu inventário (ou caem no chão se estiver cheio). Precisa estar a até 8 blocos do baú.</div>
+
+  <div class="num" style="left:836px;top:210px">5</div>
+</div>
+<ol class="legend" start="5">
+  <li><b>Comparação:</b> a tela compara o preço da loja com o preço de compra do mercado, para o comprador ver se vale a
+      pena. Comprar de jogadores costuma sair mais barato, porque a loja cobra o preço do meio mais a margem, e o mercado
+      cobra o preço de compra.</li>
+</ol>
+
+<!-- ======================================================= TELA 3 -->
+<h2>3. Indicador automático no baú</h2>
+<p class="note">
+  Um letreiro flutuante aparece sozinho em cima de todo baú-loja, ao abrir a loja, e é atualizado a cada hora. Ele
+  some quando a loja é fechada ou o baú quebrado. Todo jogador vê, sem precisar de resource pack.
+</p>
+<div class="screen" style="height:330px;background:linear-gradient(#7FB4F5 0 55%, #5f9e3a 55% 100%);overflow:hidden">
+  <!-- cena -->
+  <div style="position:absolute;left:0;right:0;top:182px;height:10px;background:#4a7d2c"></div>
+  <!-- letreiro -->
+  <div style="position:absolute;left:330px;top:58px;width:220px;text-align:center;background:#00000066;padding:6px 4px;
+              font-size:15px;line-height:1.35;text-shadow:2px 2px 0 #3f3f3f;">
+    <div style="color:#FFD34A">🛒 Loja de Steve</div>
+    <div style="color:#55FF55">● Aberta • 💎 🍞 ⚙ +5</div>
+  </div>
+  <!-- baú -->
+  <div style="position:absolute;left:400px;top:126px;width:80px;height:66px;background:#A0682B;border:4px solid #5b3a14;">
+    <div style="position:absolute;left:0;right:0;top:20px;height:4px;background:#5b3a14"></div>
+    <div style="position:absolute;left:32px;top:16px;width:12px;height:14px;background:#cfcfcf;border:2px solid #555"></div>
+  </div>
+
+  <!-- variações -->
+  <div style="position:absolute;left:600px;top:40px;width:250px;background:#0E1117E6;padding:10px;font-size:13px;line-height:1.6">
+    <div class="muted" style="margin-bottom:4px">Variações do letreiro</div>
+    <div><span style="color:#55FF55">● Aberta</span> <span class="muted">• tem estoque</span></div>
+    <div><span style="color:#FFAA00">● Sem estoque</span></div>
+    <div><span style="color:#AAAAAA">● Só clientes NPC</span> <span class="muted">• não vende a jogadores</span></div>
+    <div style="margin-top:6px" class="muted">Os ícones mostram os 3 itens com mais estoque.</div>
+  </div>
+  <div class="callout" style="left:40px;top:60px;">O letreiro é um <b>Text Display</b> vanilla: leve, sem
+    código de renderização no cliente, funciona em servidor dedicado.</div>
+  <div class="callout" style="left:40px;top:230px;">Ao mirar no baú de outro jogador, aparece "<b>Clique direito para
+    comprar</b>" na barra de ação.</div>
+</div>
+
+<h2>Regras novas (resumo)</h2>
+<ul class="legend">
+  <li><b>Trancada:</b> só o dono (e operadores) abre ou quebra o baú-loja. Não dá para colocar funil embaixo ou do lado
+      dele. Explosões não quebram o baú.</li>
+  <li><b>Vila perto (+1 cliente):</b> há um sino de vila a até 48 blocos. <b>Caixa perto (+1 cliente):</b> há um bloco
+      Caixa a até 8 blocos.</li>
+  <li><b>Fidelidade (0–100%):</b> sobe 3% a cada hora em que a loja vende e cai 8% a cada hora sem estoque. Com 35% dá
+      +1 cliente, e com 75% dá +2.</li>
+  <li><b>Venda a jogadores:</b> o preço é o mesmo dos clientes NPC. Conta XP de carreira e metas para o dono, mas não
+      mexe no preço do mercado.</li>
+</ul>
+</body>
+</html>

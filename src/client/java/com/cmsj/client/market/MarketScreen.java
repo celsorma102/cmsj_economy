@@ -1,0 +1,2074 @@
+package com.cmsj.client.market;
+
+import com.cmsj.Lang;
+import com.cmsj.career.CareerLevels;
+import com.cmsj.contract.ReputationLevel;
+import com.cmsj.economy.Economy;
+import com.cmsj.market.MarketCategory;
+import com.cmsj.market.MarketEngine;
+import com.cmsj.market.MarketMath;
+import com.cmsj.network.MarketPayloads;
+import com.cmsj.network.MarketPayloads.ItemRow;
+import com.cmsj.network.MarketPayloads.OfferRow;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+
+import java.text.NumberFormat;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Tela do mercado. Tudo é desenhado à mão (painéis, abas, grade, gráfico), sem os botões padrão
+ * do jogo, para ter um visual próprio. Os cliques são tratados por "áreas clicáveis" registradas
+ * a cada quadro.
+ */
+public class MarketScreen extends Screen {
+	// ---------------------------------------------------------------- cores (ARGB)
+	private static final int C_BG = 0xF00E1117;
+	private static final int C_PANEL = 0xFF171C24;
+	private static final int C_PANEL_2 = 0xFF1F2530;
+	private static final int C_HOVER = 0xFF2A3240;
+	private static final int C_BORDER = 0xFF343D4C;
+	private static final int C_GOLD = 0xFFE8B23A;
+	private static final int C_GREEN = 0xFF4CD07D;
+	private static final int C_RED = 0xFFE5534B;
+	private static final int C_PURPLE = 0xFFB57BFF;
+	private static final int C_BLUE = 0xFF5AA9E6;
+	private static final int C_TEXT = 0xFFE6E9EF;
+	private static final int C_MUTED = 0xFF8B95A5;
+	private static final int C_DISABLED = 0xFF4A5260;
+	/** Texto dos botões: claro sobre o fundo escurecido da cor do botão. */
+	private static final int C_BUTTON_TEXT = 0xFFF2F4F8;
+
+	// ---------------------------------------------------------------- layout
+	private static final int W = 440;
+	private static final int H = 256;
+	private static final int CELL = 24;
+	private static final int COLS = 6;
+	private static final int SIDEBAR_W = 92;
+	private static final int DETAIL_W = 174;
+	private static final int ROW_H = 16;
+
+	private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+
+	private enum Mode {
+		BUY, SELL, OFFERS, CONTRACTS, CAREER, BANK, STOCKS;
+
+		/** Abas com grade de itens, busca e painel de detalhes. */
+		boolean isMarket() {
+			return this == BUY || this == SELL;
+		}
+	}
+
+	private record Hotspot(int x, int y, int w, int h, Runnable action) {
+		boolean contains(double mx, double my) {
+			return mx >= x && mx < x + w && my >= y && my < y + h;
+		}
+	}
+
+	private MarketPayloads.Snapshot data;
+	private long snapshotTime;
+	private final Map<String, ItemStack> stacks = new HashMap<>();
+	/** Áreas clicáveis montadas no quadro atual; só viram as "valendo" quando o quadro termina. */
+	private List<Hotspot> building = new ArrayList<>();
+	private volatile List<Hotspot> hotspots = List.of();
+
+	private Mode mode = Mode.BUY;
+	private MarketCategory category = null; // null = todas
+	private String selectedId;
+	private int quantity = 1;
+	private int scrollRow;
+	private boolean pending;
+	private int refreshTimer;
+
+	private String status = "";
+	private int statusKind;
+	private long statusTime;
+
+	private EditBox search;
+	/** Valor digitado na aba Banco. */
+	private EditBox amountBox;
+	private int left;
+	private int top;
+
+	public MarketScreen(MarketPayloads.Snapshot snapshot) {
+		super(Component.literal(Lang.tr("Mercado")));
+		onSnapshot(snapshot);
+	}
+
+	// ---------------------------------------------------------------- dados
+
+	public void onSnapshot(MarketPayloads.Snapshot snapshot) {
+		this.data = snapshot;
+		if (snapshot.tab() >= 0 && snapshot.tab() < Mode.values().length) {
+			if (search == null) {
+				mode = Mode.values()[snapshot.tab()];
+			} else {
+				setMode(Mode.values()[snapshot.tab()]);
+			}
+		}
+		this.snapshotTime = System.currentTimeMillis();
+		this.pending = false;
+		for (ItemRow row : snapshot.items()) {
+			stacks.computeIfAbsent(row.id(), id -> {
+				Identifier key = Identifier.tryParse(id);
+				return key == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.getValue(key));
+			});
+		}
+		if (snapshot.messageKind() != 0) {
+			status = snapshot.message();
+			statusKind = snapshot.messageKind();
+			statusTime = System.currentTimeMillis();
+			if (minecraft != null) {
+				minecraft.getSoundManager().play(snapshot.messageKind() == 1
+						? SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25f, 0.6f)
+						: SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0f, 0.5f));
+			}
+		}
+		clampQuantity();
+	}
+
+	private ItemRow row(String id) {
+		if (id == null) {
+			return null;
+		}
+		for (ItemRow row : data.items()) {
+			if (row.id().equals(id)) {
+				return row;
+			}
+		}
+		return null;
+	}
+
+	private ItemStack stack(ItemRow row) {
+		return stacks.getOrDefault(row.id(), ItemStack.EMPTY);
+	}
+
+	private Item item(ItemRow row) {
+		return stack(row).getItem();
+	}
+
+	private int owned(ItemRow row) {
+		if (minecraft == null || minecraft.player == null) {
+			return 0;
+		}
+		return MarketEngine.countSellable(minecraft.player.getInventory(), item(row));
+	}
+
+	private int space(ItemRow row) {
+		if (minecraft == null || minecraft.player == null) {
+			return 0;
+		}
+		Inventory inventory = minecraft.player.getInventory();
+		return MarketEngine.inventorySpace(inventory, item(row));
+	}
+
+	/** Maior quantidade que faz sentido negociar agora. */
+	private int maxQuantity(ItemRow row) {
+		if (row == null) {
+			return 1;
+		}
+		if (mode == Mode.SELL) {
+			return Math.max(1, owned(row));
+		}
+		int cap = Math.min(MarketEngine.MAX_TRADE, space(row));
+		return Math.max(1, MarketMath.maxAffordable(row.buyPrice(), row.unitFactor(), data.balance(), cap));
+	}
+
+	private void clampQuantity() {
+		ItemRow row = row(selectedId);
+		quantity = Math.clamp(quantity, 1, Math.max(1, maxQuantity(row)));
+	}
+
+	/** Preço que importa na aba atual: o de venda em "Vender", o de compra nas outras. */
+	private double viewPrice(ItemRow row) {
+		return mode == Mode.SELL ? row.sellPrice() : row.buyPrice();
+	}
+
+	/**
+	 * Quanto o preço da aba vale em relação ao preço justo (o que o histórico guarda): já inclui spread,
+	 * ágio de progressão, desconto de reputação e bônus de venda da carreira.
+	 */
+	private double viewFactor(ItemRow row) {
+		return row.midPrice() <= 0 ? 1.0 : viewPrice(row) / row.midPrice();
+	}
+
+	/** Preço base convertido para o preço da aba. */
+	private double viewBase(ItemRow row) {
+		return row.basePrice() * viewFactor(row);
+	}
+
+	/** Histórico de 48h no preço da aba; o último ponto é o preço de agora (já com suas negociações). */
+	private float[] viewHistory(ItemRow row) {
+		float[] h = row.history();
+		double factor = viewFactor(row);
+		float[] out = new float[Math.max(h.length, 1)];
+		for (int i = 0; i < h.length; i++) {
+			out[i] = (float) (h[i] * factor);
+		}
+		out[out.length - 1] = (float) viewPrice(row);
+		return out;
+	}
+
+	/** Variação nas últimas 24 horas de jogo no preço da aba, em fração (0.05 = +5%). */
+	private double change24(ItemRow row) {
+		float[] h = row.history();
+		if (h.length < 2) {
+			return 0;
+		}
+		double past = h[Math.max(0, h.length - 25)] * viewFactor(row);
+		return past <= 0 ? 0 : (viewPrice(row) - past) / past;
+	}
+
+	private String name(ItemRow row) {
+		return stack(row).getHoverName().getString();
+	}
+
+	/** Chegou na troca mais recente da vitrine. */
+	private boolean isNew(ItemRow row) {
+		return row.forSale() && row.hoursListed() < MarketEngine.STOCK_ROTATION_HOURS;
+	}
+
+	private List<ItemRow> visibleRows() {
+		String query = search == null ? "" : search.getValue().trim().toLowerCase(PT_BR);
+		List<ItemRow> rows = new ArrayList<>();
+		for (ItemRow row : data.items()) {
+			if (category != null && row.category() != category.ordinal()) {
+				continue;
+			}
+			if (!query.isEmpty() && !name(row).toLowerCase(PT_BR).contains(query) && !row.id().contains(query)) {
+				continue;
+			}
+			if (mode == Mode.SELL && owned(row) <= 0) {
+				continue;
+			}
+			if (mode == Mode.BUY && !row.forSale() && !row.upcoming()) {
+				continue; // só o que está na vitrine agora (e o que chega, com a prévia da carreira)
+			}
+			rows.add(row);
+		}
+		if (mode == Mode.BUY) {
+			rows.sort(Comparator.comparing((ItemRow r) -> !r.forSale())); // os que chegam vão para o fim
+		}
+		if (mode == Mode.SELL) {
+			// Na venda, o que vale mais aparece primeiro.
+			rows.sort(Comparator.comparingDouble((ItemRow r) -> -r.sellPrice() * owned(r)));
+		}
+		return rows;
+	}
+
+	// ---------------------------------------------------------------- ciclo de vida
+
+	@Override
+	protected void init() {
+		left = Math.max(0, (width - W) / 2);
+		top = Math.max(0, (height - H) / 2);
+		String previous = search == null ? "" : search.getValue();
+		search = new EditBox(font, left, top, 100, 14, Component.literal(Lang.tr("Buscar")));
+		search.setHint(Component.literal(Lang.tr("Buscar...")));
+		search.setMaxLength(40);
+		search.setValue(previous);
+		search.setResponder(value -> {
+			scrollRow = 0;
+			stockScroll = 0;
+		});
+		addRenderableWidget(search);
+
+		String previousAmount = amountBox == null ? "" : amountBox.getValue();
+		amountBox = new EditBox(font, left, top, 90, 14, Component.literal(Lang.tr("Valor")));
+		amountBox.setHint(Component.literal(Lang.tr("ex.: 150,50")));
+		amountBox.setMaxLength(16);
+		amountBox.setValue(previousAmount);
+		addRenderableWidget(amountBox);
+		placeWidgets();
+	}
+
+	@Override
+	public void tick() {
+		super.tick();
+		// Atualiza os preços enquanto a tela está aberta.
+		if (++refreshTimer >= 40 && !pending) {
+			refreshTimer = 0;
+			ClientPlayNetworking.send(new MarketPayloads.RequestMarket(false));
+		}
+	}
+
+	@Override
+	public boolean isPauseScreen() {
+		return false;
+	}
+
+	// ---------------------------------------------------------------- desenho
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+		building = new ArrayList<>();
+		List<Runnable> tooltips = new ArrayList<>();
+
+		g.fill(left - 1, top - 1, left + W + 1, top + H + 1, C_BORDER);
+		g.fill(left, top, left + W, top + H, C_BG);
+
+		drawHeader(g, mouseX, mouseY);
+		drawModeTabs(g, mouseX, mouseY);
+
+		int bodyTop = top + 42;
+		int bodyBottom = top + H - 26;
+		if (mode == Mode.OFFERS) {
+			drawOffers(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.CONTRACTS) {
+			drawContracts(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.CAREER) {
+			drawCareer(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.BANK) {
+			drawBank(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.STOCKS) {
+			drawStocks(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else {
+			drawSidebar(g, mouseX, mouseY, bodyTop);
+			drawGrid(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+			drawDetail(g, mouseX, mouseY, bodyTop, bodyBottom);
+		}
+		drawFooter(g);
+		hotspots = building;
+
+		super.extractRenderState(g, mouseX, mouseY, partialTick);
+		tooltips.forEach(Runnable::run);
+	}
+
+	private void drawHeader(GuiGraphicsExtractor g, int mx, int my) {
+		g.text(font, Lang.tr("$ MERCADO CMSJ"), left + 8, top + 7, C_GOLD, true);
+
+		// Bolso (compra no mercado, some ao morrer) e conta corrente (segura).
+		String account = Economy.format(data.bank().account());
+		int ax = left + W - 8 - font.width(account);
+		g.text(font, account, ax, top + 7, C_GREEN, true);
+		ax -= font.width(Lang.tr("Conta")) + 4;
+		g.text(font, Lang.tr("Conta"), ax, top + 7, C_MUTED, false);
+		String wallet = Economy.format(data.balance());
+		int wx = ax - 10 - font.width(wallet);
+		g.text(font, wallet, wx, top + 7, C_GOLD, true);
+		int lx = wx - 4 - font.width(Lang.tr("Bolso"));
+		g.text(font, Lang.tr("Bolso"), lx, top + 7, C_MUTED, false);
+		if (my >= top + 4 && my < top + 18 && mx >= lx && mx < left + W - 8) {
+			g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.tr("Bolso: compra no mercado e nas ações.")).withColor(C_GOLD),
+					Component.literal(Lang.t("Se você morrer, " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " do bolso some!", "If you die, you lose " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " of your pocket!")).withColor(C_RED),
+					Component.literal(Lang.tr("Conta corrente: segura. Deposite e saque na aba Banco.")).withColor(C_GREEN)), mx, my);
+		}
+
+		long hours = data.totalHours();
+		String clock = Lang.tr("Dia ") + (hours / MarketEngine.HOURS_PER_DAY + 1) + " • "
+				+ String.format("%02dh", hours % MarketEngine.HOURS_PER_DAY);
+		// Relógio logo depois do título, para sobrar espaço para os saldos à direita.
+		int clockX = left + 8 + font.width(Lang.tr("$ MERCADO CMSJ")) + 14;
+		int cw = font.width(clock);
+		g.text(font, clock, clockX, top + 7, C_MUTED, false);
+
+		// Barra fina até a próxima atualização de preços.
+		long elapsedMs = System.currentTimeMillis() - snapshotTime;
+		double ticks = data.hourTicks() + elapsedMs / 50.0;
+		double progress = Math.min(1.0, ticks / MarketEngine.TICKS_PER_HOUR);
+		int barX = clockX;
+		int barW = Math.max(40, cw);
+		g.fill(barX, top + 17, barX + barW, top + 18, C_PANEL_2);
+		g.fill(barX, top + 17, barX + (int) (barW * progress), top + 18, C_GOLD);
+
+		// Jornal do dia.
+		String paper = Lang.t("Jornal", "News");
+		int pw = font.width(paper) + 10;
+		miniButton(g, mx, my, barX + barW + 8, top + 5, pw, paper, true, C_GOLD, () ->
+				ClientPlayNetworking.send(new com.cmsj.news.NewsPayloads.Action(com.cmsj.news.NewsPayloads.OP_OPEN, 0)));
+		if (mx >= barX && mx < barX + barW && my >= top + 14 && my < top + 20) {
+			g.setTooltipForNextFrame(font, Component.literal(Lang.tr("Próxima atualização de preços")), mx, my);
+		}
+	}
+
+	private void drawModeTabs(GuiGraphicsExtractor g, int mx, int my) {
+		int x = left + 8;
+		x += tab(g, mx, my, x, Lang.tr("Comprar"), Mode.BUY, C_GREEN) + 3;
+		x += tab(g, mx, my, x, Lang.tr("Vender"), Mode.SELL, C_GOLD) + 3;
+		x += tab(g, mx, my, x, Lang.tr("Ofertas") + " " + (data.offers().size() + data.auctions().size())
+				+ (data.auctions().isEmpty() ? "" : " ⚖"), Mode.OFFERS, C_PURPLE) + 3;
+		x += tab(g, mx, my, x, Lang.tr("Contratos ") + data.contracts().active().size(), Mode.CONTRACTS, C_BLUE) + 3;
+		x += tab(g, mx, my, x, Lang.tr("Carreira ") + data.career().level(), Mode.CAREER, C_GOLD) + 3;
+		x += tab(g, mx, my, x, Lang.tr("Banco"), Mode.BANK, C_GREEN) + 3;
+		tab(g, mx, my, x, Lang.tr("Ações"), Mode.STOCKS, C_BLUE);
+	}
+
+	/** Posiciona a busca e o campo de valor conforme a aba. */
+	private void placeWidgets() {
+		if (search == null || amountBox == null) {
+			return;
+		}
+		int bodyTop = top + 42;
+		if (mode.isMarket()) {
+			search.setX(left + 8 + SIDEBAR_W + 6 + 1);
+			search.setY(bodyTop + 1);
+			search.setWidth(COLS * CELL + 4);
+		} else if (mode == Mode.STOCKS) {
+			search.setX(left + 8 + 118);
+			search.setY(bodyTop + 1);
+			search.setWidth(STOCK_LIST_W - 120);
+		}
+		search.setVisible(mode.isMarket() || mode == Mode.STOCKS);
+		amountBox.setX(left + 8 + 44);
+		amountBox.setY(bodyTop + 74);
+		amountBox.setVisible(mode == Mode.BANK);
+	}
+
+	private int tab(GuiGraphicsExtractor g, int mx, int my, int x, String label, Mode tabMode, int accent) {
+		int w = font.width(label) + 12;
+		int y = top + 22;
+		boolean active = mode == tabMode;
+		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 16;
+		g.fill(x, y, x + w, y + 16, active ? C_PANEL_2 : hover ? C_HOVER : C_PANEL);
+		if (active) {
+			g.fill(x, y + 14, x + w, y + 16, accent);
+		}
+		g.text(font, label, x + 6, y + 4, active ? C_TEXT : C_MUTED, false);
+		building.add(new Hotspot(x, y, w, 16, () -> setMode(tabMode)));
+		return w;
+	}
+
+	private void setMode(Mode newMode) {
+		if (mode != newMode) {
+			mode = newMode;
+			scrollRow = 0;
+			quantity = 1;
+			placeWidgets();
+			if (newMode == Mode.SELL) {
+				ItemRow row = row(selectedId);
+				if (row != null && owned(row) <= 0) {
+					selectedId = null;
+				}
+			}
+		}
+	}
+
+	private void drawSidebar(GuiGraphicsExtractor g, int mx, int my, int y) {
+		int x = left + 8;
+		g.fill(x, y, x + SIDEBAR_W, y + ROW_H * (MarketCategory.values().length + 1) + 4, C_PANEL);
+		categoryRow(g, mx, my, x, y + 2, null, "Todos", new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse("minecraft:emerald"))));
+		int i = 1;
+		for (MarketCategory c : MarketCategory.values()) {
+			ItemStack icon = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(c.icon)));
+			categoryRow(g, mx, my, x, y + 2 + i * ROW_H, c, c.label(), icon);
+			i++;
+		}
+
+		// Resumo da vitrine embaixo das categorias, em duas linhas para não encavalar.
+		if (mode == Mode.BUY) {
+			int forSale = 0;
+			int fresh = 0;
+			for (ItemRow row : data.items()) {
+				if (row.forSale()) {
+					forSale++;
+					if (isNew(row)) {
+						fresh++;
+					}
+				}
+			}
+			int ty = y + ROW_H * (MarketCategory.values().length + 1) + 6;
+			g.text(font, forSale + Lang.tr(" à venda"), x + 3, ty, C_MUTED, false);
+			if (fresh > 0) {
+				String text = "+" + fresh + Lang.tr(" novos");
+				g.text(font, text, x + SIDEBAR_W - 3 - font.width(text), ty, C_GREEN, false);
+			}
+			int next = MarketEngine.hoursToRotation(data.totalHours());
+			g.text(font, Lang.tr("Troca em ") + next + "h", x + 3, ty + 10, C_DISABLED, false);
+			if (mx >= x && mx < x + SIDEBAR_W && my >= ty - 2 && my < ty + 20) {
+				g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(Lang.tr("A vitrine troca a cada ") + MarketEngine.STOCK_ROTATION_HOURS + Lang.tr("h de jogo:")),
+						Component.literal(Lang.tr("alguns itens saem e outros chegam.")).withColor(C_MUTED),
+						Component.literal(Lang.tr("Próxima troca em ") + next + "h.").withColor(C_MUTED)), mx, my);
+			}
+		}
+	}
+
+	private void categoryRow(GuiGraphicsExtractor g, int mx, int my, int x, int y, MarketCategory c, String label, ItemStack icon) {
+		boolean active = category == c;
+		boolean hover = mx >= x && mx < x + SIDEBAR_W && my >= y && my < y + ROW_H;
+		if (active || hover) {
+			g.fill(x + 2, y, x + SIDEBAR_W - 2, y + ROW_H, active ? C_PANEL_2 : C_HOVER);
+		}
+		if (active) {
+			g.fill(x + 2, y, x + 4, y + ROW_H, C_GOLD);
+		}
+		g.item(icon, x + 6, y);
+		g.text(font, font.plainSubstrByWidth(label, SIDEBAR_W - 25 - 7), x + 25, y + 4, active ? C_TEXT : C_MUTED, false);
+
+		// Seta de evento: mostra se alguma notícia está mexendo nessa categoria.
+		if (c != null) {
+			double strongest = 1.0;
+			for (ItemRow row : data.items()) {
+				if (row.category() == c.ordinal() && Math.abs(Math.log(row.eventEffect())) > Math.abs(Math.log(strongest))) {
+					strongest = row.eventEffect();
+				}
+			}
+			if (Math.abs(strongest - 1.0) > 0.02) {
+				// Marcador fino na borda: não disputa espaço com nomes longos como "Ferramentas".
+				g.fill(x + SIDEBAR_W - 5, y + 3, x + SIDEBAR_W - 3, y + ROW_H - 3, strongest > 1 ? C_GREEN : C_RED);
+				if (hover) {
+					g.setTooltipForNextFrame(font, Component.literal(Lang.tr("Evento: ") + percent(strongest - 1, true) + Lang.tr(" nos preços"))
+							.withColor(strongest > 1 ? C_GREEN : C_RED), mx, my);
+				}
+			}
+		}
+		building.add(new Hotspot(x, y, SIDEBAR_W, ROW_H, () -> {
+			category = c;
+			scrollRow = 0;
+		}));
+	}
+
+	private void drawGrid(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		int x0 = left + 8 + SIDEBAR_W + 6;
+		int gridW = COLS * CELL;
+		g.fill(x0, y0, x0 + gridW + 6, y1, C_PANEL);
+		y0 += 17; // espaço da busca
+		int visibleRows = (y1 - y0) / CELL;
+
+		List<ItemRow> rows = visibleRows();
+		int totalRows = (rows.size() + COLS - 1) / COLS;
+		scrollRow = Math.clamp(scrollRow, 0, Math.max(0, totalRows - visibleRows));
+
+		if (rows.isEmpty()) {
+			String msg = mode == Mode.SELL ? Lang.tr("Nada para vender aqui") : Lang.tr("Nada à venda agora");
+			g.centeredText(font, msg, x0 + gridW / 2, y0 + 20, C_MUTED);
+		}
+
+		for (int i = scrollRow * COLS; i < rows.size() && i < (scrollRow + visibleRows) * COLS; i++) {
+			ItemRow row = rows.get(i);
+			int idx = i - scrollRow * COLS;
+			int cx = x0 + 1 + (idx % COLS) * CELL;
+			int cy = y0 + 1 + (idx / COLS) * CELL;
+			boolean hover = mx >= cx && mx < cx + CELL - 1 && my >= cy && my < cy + CELL - 1;
+			boolean selected = row.id().equals(selectedId);
+
+			g.fill(cx, cy, cx + CELL - 1, cy + CELL - 1, hover ? C_HOVER : C_PANEL_2);
+			if (selected) {
+				g.outline(cx, cy, CELL - 1, CELL - 1, C_GOLD);
+			}
+			ItemStack stack = stack(row);
+			g.item(stack, cx + 3, cy + 3);
+			if (mode == Mode.SELL) {
+				g.itemDecorations(font, stack, cx + 3, cy + 3, compactCount(owned(row)));
+			}
+
+			// Barrinha de tendência embaixo do item.
+			double change = change24(row);
+			int trendColor = change > 0.005 ? C_GREEN : change < -0.005 ? C_RED : C_DISABLED;
+			g.fill(cx + 2, cy + CELL - 3, cx + CELL - 3, cy + CELL - 2, trendColor);
+			if (Math.abs(row.eventEffect() - 1.0) > 0.02) {
+				g.fill(cx + CELL - 5, cy + 1, cx + CELL - 2, cy + 4, C_PURPLE);
+			}
+			if (mode == Mode.BUY && row.upcoming() && !row.forSale()) {
+				g.fill(cx, cy, cx + CELL - 1, cy + CELL - 1, 0x99171C24); // ainda não chegou: apagado
+				g.fill(cx + 1, cy + 1, cx + 4, cy + 4, C_BLUE);
+			}
+			if (mode == Mode.BUY && isNew(row)) {
+				g.fill(cx + 1, cy + 1, cx + 4, cy + 4, C_GREEN); // chegou na última troca
+			}
+
+			building.add(new Hotspot(cx, cy, CELL - 1, CELL - 1, () -> select(row)));
+			if (hover) {
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, rowTooltip(row), mx, my));
+			}
+		}
+
+		// Barra de rolagem.
+		if (totalRows > visibleRows) {
+			int trackX = x0 + gridW + 2;
+			int trackH = y1 - y0 - 4;
+			int thumbH = Math.max(10, trackH * visibleRows / totalRows);
+			int thumbY = y0 + 2 + (trackH - thumbH) * scrollRow / Math.max(1, totalRows - visibleRows);
+			g.fill(trackX, y0 + 2, trackX + 3, y0 + 2 + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 3, thumbY + thumbH, C_BORDER);
+		}
+	}
+
+	private List<Component> rowTooltip(ItemRow row) {
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.literal(name(row)));
+		lines.add(Component.literal(Lang.tr("Compra: ") + Economy.formatPrice(row.buyPrice())).withColor(C_GREEN));
+		lines.add(Component.literal(Lang.tr("Venda: ") + Economy.formatPrice(row.sellPrice())).withColor(C_GOLD));
+		double change = change24(row);
+		lines.add(Component.literal(Lang.tr("24h: ") + percent(change, true)).withColor(change >= 0 ? C_GREEN : C_RED));
+		if (mode == Mode.BUY) {
+			lines.add(Component.literal(isNew(row) ? Lang.tr("Novo: chegou na última troca")
+					: Lang.tr("À venda há ") + row.hoursListed() + "h").withColor(isNew(row) ? C_GREEN : C_MUTED));
+		}
+		if (row.buyPremium() > 1.01) {
+			lines.add(Component.literal(Lang.tr("Item de progressão: compra ") + premiumText(row) + Lang.tr(" mais cara")).withColor(C_GOLD));
+		}
+		if (Math.abs(row.eventEffect() - 1.0) > 0.02) {
+			lines.add(Component.literal(Lang.tr("Afetado por evento: ") + percent(row.eventEffect() - 1, true)).withColor(C_PURPLE));
+		}
+		return lines;
+	}
+
+	private void select(ItemRow row) {
+		if (!row.id().equals(selectedId)) {
+			selectedId = row.id();
+			quantity = 1;
+		}
+	}
+
+	private void drawDetail(GuiGraphicsExtractor g, int mx, int my, int y0, int y1) {
+		int x = left + W - 8 - DETAIL_W;
+		g.fill(x, y0, x + DETAIL_W, y1, C_PANEL);
+		ItemRow row = row(selectedId);
+		if (row == null) {
+			g.centeredText(font, Lang.tr("Selecione um item"), x + DETAIL_W / 2, y0 + 70, C_MUTED);
+			g.centeredText(font, mode == Mode.BUY ? Lang.tr("para ver preços e comprar") : Lang.tr("para ver preços e vender"),
+					x + DETAIL_W / 2, y0 + 82, C_DISABLED);
+			return;
+		}
+		ItemStack stack = stack(row);
+		int px = x + 6;
+		int w = DETAIL_W - 12;
+
+		// Cabeçalho do item.
+		g.item(stack, px, y0 + 5);
+		g.text(font, font.plainSubstrByWidth(name(row), w - 22), px + 21, y0 + 5, C_TEXT, false);
+		g.text(font, MarketCategory.byOrdinal(row.category()).label(), px + 21, y0 + 15, C_MUTED, false);
+		if (mx >= px && mx < px + 16 && my >= y0 + 5 && my < y0 + 21) {
+			g.setTooltipForNextFrame(font, stack, mx, my);
+		}
+
+		// Preços.
+		labelValue(g, px, y0 + 28, w, Lang.tr("Compra"), Economy.formatPrice(row.buyPrice()), C_GREEN);
+		labelValue(g, px, y0 + 38, w, Lang.tr("Venda"), Economy.formatPrice(row.sellPrice()), C_GOLD);
+		double change = change24(row);
+		g.text(font, Lang.tr("24h ") + (change >= 0 ? "▲ " : "▼ ") + percent(Math.abs(change), false), px, y0 + 49,
+				change >= 0 ? C_GREEN : C_RED, false);
+		String base = Lang.tr("base ") + Economy.formatPrice(viewBase(row));
+		g.text(font, base, px + w - font.width(base), y0 + 49, C_MUTED, false);
+
+		// Gráfico das últimas 48 horas.
+		drawChart(g, mx, my, row, px, y0 + 60, w, 44);
+
+		// Inteligência de mercado.
+		int iy = y0 + 108;
+		Insight insight = mode == Mode.BUY && row.upcoming() && !row.forSale()
+				? new Insight(Lang.tr("Chega na próxima troca (prévia)"), C_BLUE)
+				: mode == Mode.BUY && !row.forSale()
+				? new Insight(Lang.tr("Fora da vitrine: pode voltar mais tarde"), C_RED)
+				: insight(row);
+		g.text(font, font.plainSubstrByWidth(insight.text, w), px, iy, insight.color, false);
+		if (Math.abs(row.eventEffect() - 1.0) > 0.02) {
+			g.text(font, Lang.tr("Evento: ") + percent(row.eventEffect() - 1, true) + Lang.tr(" no preço"), px, iy + 10, C_PURPLE, false);
+		} else {
+			g.text(font, Lang.tr("Hoje: ") + row.boughtToday() + Lang.tr(" compr. • ") + row.soldToday() + Lang.tr(" vend."), px, iy + 10, C_MUTED, false);
+		}
+		String have = Lang.tr("Você tem ") + owned(row);
+		g.text(font, have, px, iy + 20, C_MUTED, false);
+		if (mode == Mode.BUY && row.buyPremium() > 1.01) {
+			String tag = Lang.tr("Progressão ") + premiumText(row);
+			int tx = px + w - font.width(tag);
+			g.text(font, tag, tx, iy + 20, C_GOLD, false);
+			if (mx >= tx && mx < px + w && my >= iy + 19 && my < iy + 29) {
+				g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(Lang.tr("Item de progressão")).withColor(C_GOLD),
+						Component.literal(Lang.tr("Comprar custa ") + premiumText(row) + Lang.tr(" o normal, para o mercado")).withColor(C_MUTED),
+						Component.literal(Lang.tr("não pular etapas (Nether, End, encantamentos).")).withColor(C_MUTED),
+						Component.literal(Lang.tr("Vender rende o preço normal.")).withColor(C_MUTED)), mx, my);
+			}
+		}
+
+		// Quantidade.
+		int qy = y1 - 44;
+		int maxQ = maxQuantity(row);
+		clampQuantity();
+		smallButton(g, mx, my, px, qy, 14, "-", true, () -> quantity = Math.max(1, quantity - 1));
+		g.fill(px + 16, qy, px + 56, qy + 14, C_PANEL_2);
+		g.centeredText(font, String.valueOf(quantity), px + 36, qy + 3, C_TEXT);
+		smallButton(g, mx, my, px + 58, qy, 14, "+", true, () -> quantity = Math.min(maxQ, quantity + 1));
+		int bx = px + 76;
+		for (int preset : new int[]{16, 64}) {
+			smallButton(g, mx, my, bx, qy, 22, String.valueOf(preset), true, () -> quantity = Math.min(maxQ, preset));
+			bx += 24;
+		}
+		smallButton(g, mx, my, bx, qy, w - (bx - px), Lang.tr("Máx"), true, () -> quantity = maxQ);
+
+		// Total.
+		long total = mode == Mode.BUY
+				? MarketMath.buyTotal(row.buyPrice(), row.unitFactor(), quantity)
+				: MarketMath.sellTotal(row.sellPrice(), row.unitFactor(), quantity);
+		String totalText = Lang.tr("Total ") + Economy.format(total);
+		g.text(font, totalText, px, qy + 18, C_TEXT, false);
+		if (quantity > 1) {
+			String avg = "≈ " + Economy.formatPrice((double) total / quantity) + "/un";
+			if (font.width(totalText) + 6 + font.width(avg) <= w) {
+				g.text(font, avg, px + w - font.width(avg), qy + 18, C_MUTED, false);
+			}
+		}
+
+		// Botão principal.
+		boolean canTrade;
+		String label;
+		if (mode == Mode.BUY) {
+			canTrade = !pending && row.forSale() && total <= data.balance() && space(row) > 0;
+			label = !row.forSale() ? Lang.tr("Saiu do mercado") : space(row) <= 0 ? Lang.tr("Inventário cheio")
+					: total > data.balance() ? Lang.tr("Falta no bolso") : Lang.tr("Comprar ") + quantity + "×";
+		} else {
+			canTrade = !pending && owned(row) > 0;
+			label = owned(row) <= 0 ? Lang.tr("Você não tem") : Lang.tr("Vender ") + quantity + "×";
+		}
+		int accent = mode == Mode.BUY ? C_GREEN : C_GOLD;
+		int mainW = w;
+		if (mode == Mode.BUY && CareerLevels.maxOrders(data.career().level()) > 0) {
+			// Ordem de compra: à venda, espera cair 10%; fora da vitrine, compra quando voltar.
+			int orderW = 60;
+			mainW = w - orderW - 2;
+			int ox = px + mainW + 2;
+			String orderLabel = row.forSale() ? Lang.tr("Ordem -10%") : Lang.tr("Encomendar");
+			boolean canOrder = !pending && data.career().orders().size() < CareerLevels.maxOrders(data.career().level());
+			bigButton(g, mx, my, ox, y1 - 18, orderW, orderLabel, canOrder, C_BLUE, () -> {
+				pending = true;
+				ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.CREATE_ORDER, row.id(), quantity, 0));
+			});
+			if (mx >= ox && mx < ox + orderW && my >= y1 - 18 && my < y1 - 2) {
+				g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(Lang.tr("Ordem de compra: ") + quantity + "×").withColor(C_BLUE),
+						Component.literal(row.forSale() ? Lang.tr("Compra sozinho se o preço cair 10%.")
+								: Lang.tr("Compra sozinho quando o item voltar à vitrine.")).withColor(C_MUTED),
+						Component.literal(Lang.tr("Vale por 72h. Veja e cancele na aba Carreira.")).withColor(C_MUTED),
+						Component.literal(Lang.tr("Ordens: ") + data.career().orders().size() + "/"
+								+ CareerLevels.maxOrders(data.career().level())).withColor(C_MUTED)), mx, my);
+			}
+		}
+		if (mode == Mode.BUY && row.upcoming() && !row.forSale()) {
+			label = Lang.tr("Chega em ") + MarketEngine.hoursToRotation(data.totalHours()) + "h";
+		}
+		bigButton(g, mx, my, px, y1 - 18, mainW, label, canTrade, accent, () -> trade(row));
+	}
+
+	private void trade(ItemRow row) {
+		pending = true;
+		ClientPlayNetworking.send(new MarketPayloads.Trade(
+				mode == Mode.BUY ? MarketPayloads.Action.BUY : MarketPayloads.Action.SELL, row.id(), quantity, 0));
+	}
+
+	private void labelValue(GuiGraphicsExtractor g, int x, int y, int w, String label, String value, int color) {
+		g.text(font, label, x, y, C_MUTED, false);
+		g.text(font, value, x + w - font.width(value), y, color, false);
+	}
+
+	private void drawChart(GuiGraphicsExtractor g, int mx, int my, ItemRow row, int x, int y, int w, int h) {
+		g.fill(x, y, x + w, y + h, C_PANEL_2);
+		float[] values = viewHistory(row);
+		float basePrice = (float) viewBase(row);
+		if (values.length < 2) {
+			g.centeredText(font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
+			return;
+		}
+		float min = basePrice;
+		float max = basePrice;
+		for (float v : values) {
+			min = Math.min(min, v);
+			max = Math.max(max, v);
+		}
+		float pad = Math.max((max - min) * 0.1f, max * 0.01f);
+		min -= pad;
+		max += pad;
+		float range = Math.max(max - min, 1e-6f);
+
+		boolean up = values[values.length - 1] >= values[0];
+		int line = up ? C_GREEN : C_RED;
+		int area = (line & 0x00FFFFFF) | 0x30000000;
+
+		// Linha tracejada do preço base.
+		int baseY = y + h - 2 - Math.round((basePrice - min) / range * (h - 4));
+		for (int px = x + 1; px < x + w - 1; px += 4) {
+			g.fill(px, baseY, Math.min(px + 2, x + w - 1), baseY + 1, C_BORDER);
+		}
+
+		int prevY = -1;
+		for (int px = 0; px < w - 2; px++) {
+			double t = (double) px / (w - 3) * (values.length - 1);
+			int i = (int) Math.floor(t);
+			double frac = t - i;
+			double v = i + 1 < values.length ? values[i] * (1 - frac) + values[i + 1] * frac : values[i];
+			int py = y + h - 2 - (int) Math.round((v - min) / range * (h - 4));
+			int sx = x + 1 + px;
+			g.fill(sx, py, sx + 1, y + h - 1, area);
+			int a = prevY < 0 ? py : Math.min(prevY, py);
+			int b = prevY < 0 ? py : Math.max(prevY, py);
+			g.fill(sx, a, sx + 1, b + 1, line);
+			prevY = py;
+		}
+
+		if (mx >= x && mx < x + w && my >= y && my < y + h) {
+			int idx = (int) Math.round((double) (mx - x) / (w - 1) * (values.length - 1));
+			idx = Math.clamp(idx, 0, values.length - 1);
+			int hoursAgo = values.length - 1 - idx;
+			g.fill(mx, y, mx + 1, y + h, 0x60FFFFFF);
+			g.setTooltipForNextFrame(font, Component.literal(Economy.formatPrice(values[idx])
+					+ (hoursAgo == 0 ? Lang.tr(" (agora)") : Lang.tr(" (há ") + hoursAgo + Lang.tr("h)"))), mx, my);
+		}
+	}
+
+	private record Insight(String text, int color) {
+	}
+
+	/** Leitura simples do momento do item: preço contra a base e direção recente. */
+	private Insight insight(ItemRow row) {
+		double ratio = viewPrice(row) / Math.max(1e-9, viewBase(row));
+		double change = change24(row);
+		if (mode == Mode.SELL) {
+			if (ratio >= 1.15) {
+				return new Insight(Lang.tr("▲ Preço alto: ótima hora de vender"), C_GREEN);
+			}
+			if (ratio <= 0.85) {
+				return new Insight(Lang.tr("▼ Mercado saturado: espere subir"), C_RED);
+			}
+		} else {
+			if (ratio <= 0.85) {
+				return new Insight(Lang.tr("▼ Preço baixo: boa hora de comprar"), C_GREEN);
+			}
+			if (ratio >= 1.15) {
+				return new Insight(Lang.tr("▲ Preço inflado: talvez esperar"), C_RED);
+			}
+		}
+		if (change > 0.04) {
+			return new Insight(Lang.tr("Tendência de alta nas últimas 24h"), C_GREEN);
+		}
+		if (change < -0.04) {
+			return new Insight(Lang.tr("Tendência de queda nas últimas 24h"), C_RED);
+		}
+		return new Insight(Lang.tr("Preço estável, perto do normal"), C_MUTED);
+	}
+
+	private void drawOffers(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		List<OfferRow> offers = data.offers();
+		List<MarketPayloads.AuctionRow> auctions = data.auctions();
+		int x0 = left + 8;
+		g.fill(x0, y0, left + W - 8, y1, C_PANEL);
+		if (offers.isEmpty() && auctions.isEmpty()) {
+			g.centeredText(font, Lang.tr("Nenhuma oferta especial agora."), left + W / 2, y0 + 70, C_MUTED);
+			g.centeredText(font, Lang.tr("Novas ofertas encantadas aparecem a cada dia; leilões, de vez em quando."), left + W / 2, y0 + 82, C_DISABLED);
+			return;
+		}
+		int cardW = 136;
+		int cardH = 88;
+		int gap = 5;
+		int startX = x0 + (W - 16 - (3 * cardW + 2 * gap)) / 2;
+		// Leilões primeiro, depois ofertas; 2 linhas de 3 cards visíveis, o resto com a rolagem.
+		int count = auctions.size() + offers.size();
+		int rows = (count + 2) / 3;
+		scrollRow = Math.clamp(scrollRow, 0, Math.max(0, rows - 2));
+		if (rows > 2) {
+			int trackX = left + W - 11;
+			int trackH = y1 - y0 - 8;
+			int thumbH = Math.max(12, trackH * 2 / rows);
+			int thumbY = y0 + 4 + (trackH - thumbH) * scrollRow / (rows - 2);
+			g.fill(trackX, y0 + 4, trackX + 2, y0 + 4 + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+		}
+		for (int slot = 0; slot < 6; slot++) {
+			int i = scrollRow * 3 + slot;
+			if (i >= count) {
+				break;
+			}
+			int cx = startX + (slot % 3) * (cardW + gap);
+			int cy = y0 + 4 + (slot / 3) * (cardH + gap);
+			if (i < auctions.size()) {
+				drawAuction(g, mx, my, auctions.get(i), cx, cy, cardW, cardH, tooltips);
+				continue;
+			}
+			OfferRow offer = offers.get(i - auctions.size());
+			int accent = offer.legendary() ? C_GOLD : C_PURPLE;
+			boolean hover = mx >= cx && mx < cx + cardW && my >= cy && my < cy + cardH;
+
+			g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, hover ? accent : C_BORDER);
+			g.fill(cx, cy, cx + cardW, cy + cardH, C_PANEL_2);
+			g.item(offer.stack(), cx + 5, cy + 5);
+			String title = font.plainSubstrByWidth(offer.stack().getHoverName().getString(), cardW - 30);
+			g.text(font, title, cx + 25, cy + 5, accent, false);
+			g.text(font, offer.legendary() ? Lang.tr("✦ LENDÁRIA") : Lang.tr("✦ Encantada"), cx + 25, cy + 14, offer.legendary() ? C_GOLD : C_MUTED, false);
+
+			List<Component> enchants = enchantNames(offer.stack());
+			for (int e = 0; e < Math.min(3, enchants.size()); e++) {
+				String text = e == 2 && enchants.size() > 3 ? "+" + (enchants.size() - 2) + Lang.tr(" encantamentos")
+						: font.plainSubstrByWidth(enchants.get(e).getString(), cardW - 10);
+				g.text(font, text, cx + 5, cy + 25 + e * 9, C_TEXT, false);
+			}
+
+			String price = Economy.format(offer.price());
+			g.text(font, price, cx + 5, cy + 56, C_GOLD, false);
+			String expires = Lang.tr("expira ") + offer.hoursLeft() + "h";
+			g.text(font, expires, cx + cardW - 5 - font.width(expires), cy + 56, C_MUTED, false);
+
+			boolean canBuy = !pending && offer.price() <= data.balance();
+			bigButton(g, mx, my, cx + 5, cy + cardH - 21, cardW - 10,
+					offer.price() <= data.balance() ? Lang.tr("Comprar") : Lang.tr("Saldo insuficiente"), canBuy, accent, () -> {
+						pending = true;
+						ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.BUY_OFFER, "", 0, offer.id()));
+					});
+
+			if (mx >= cx + 5 && mx < cx + 21 && my >= cy + 5 && my < cy + 21) {
+				tooltips.add(() -> g.setTooltipForNextFrame(font, offer.stack(), mx, my));
+			}
+		}
+	}
+
+	/** Card de leilão: lance atual, quem lidera, tempo e botão de lance (sai do bolso). */
+	private void drawAuction(GuiGraphicsExtractor g, int mx, int my, MarketPayloads.AuctionRow a, int cx, int cy,
+			int cardW, int cardH, List<Runnable> tooltips) {
+		int accent = 0xFFFF8A3D;
+		boolean hover = mx >= cx && mx < cx + cardW && my >= cy && my < cy + cardH;
+		g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, hover ? accent : C_BORDER);
+		g.fill(cx, cy, cx + cardW, cy + cardH, C_PANEL_2);
+		g.fill(cx, cy, cx + 2, cy + cardH, accent);
+		g.item(a.stack(), cx + 5, cy + 5);
+		String title = font.plainSubstrByWidth(a.stack().getHoverName().getString(), cardW - 30);
+		g.text(font, title, cx + 25, cy + 5, accent, false);
+		String timer = a.hoursLeft() + "h";
+		g.text(font, Lang.t("⚖ LEILÃO", "⚖ AUCTION"), cx + 25, cy + 14, accent, false);
+		g.text(font, timer, cx + cardW - 5 - font.width(timer), cy + 14, a.hoursLeft() <= 2 ? C_RED : C_MUTED, false);
+
+		List<Component> enchants = enchantNames(a.stack());
+		if (!enchants.isEmpty()) {
+			g.text(font, font.plainSubstrByWidth(enchants.getFirst().getString(), cardW - 10), cx + 5, cy + 25, C_TEXT, false);
+		}
+		String leader;
+		int leaderColor;
+		if (a.mine()) {
+			leader = Lang.t("Você lidera!", "You're winning!");
+			leaderColor = C_GREEN;
+		} else if (a.leader().isEmpty()) {
+			leader = Lang.t("Sem lances ainda", "No bids yet");
+			leaderColor = C_MUTED;
+		} else {
+			leader = Lang.t("Lidera: ", "Leader: ") + a.leader();
+			leaderColor = a.rival() ? C_RED : C_TEXT;
+		}
+		g.text(font, font.plainSubstrByWidth(leader, cardW - 10), cx + 5, cy + 36, leaderColor, false);
+		String bidLabel = a.leader().isEmpty() ? Lang.t("Mínimo ", "Minimum ") : Lang.t("Lance ", "Bid ");
+		g.text(font, bidLabel, cx + 5, cy + 50, C_MUTED, false);
+		g.text(font, Economy.format(a.bid()), cx + 5 + font.width(bidLabel), cy + 50, C_GOLD, false);
+		String count = a.bids() + Lang.t(" lances", " bids");
+		g.text(font, count, cx + cardW - 5 - font.width(count), cy + 50, C_MUTED, false);
+
+		boolean afford = a.nextBid() <= data.balance();
+		String label = a.mine() ? Lang.t("Lance seu", "Your bid")
+				: afford ? Lang.t("Dar lance ", "Bid ") + Economy.format(a.nextBid())
+				: Lang.t("Falta no bolso", "Not enough cash");
+		bigButton(g, mx, my, cx + 5, cy + cardH - 21, cardW - 10, label, !pending && !a.mine() && afford, accent, () -> {
+			pending = true;
+			ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.BID_AUCTION, "", 0, a.id()));
+		});
+		if (mx >= cx + 5 && mx < cx + 21 && my >= cy + 5 && my < cy + 21) {
+			tooltips.add(() -> g.setTooltipForNextFrame(font, a.stack(), mx, my));
+		} else if (hover && my < cy + cardH - 22) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Leilão", "Auction")).withStyle(net.minecraft.ChatFormatting.GOLD),
+					Component.literal(Lang.t("O lance sai do bolso e fica retido.", "Your bid comes from your pocket and is held.")),
+					Component.literal(Lang.t("Se alguém cobrir, o dinheiro volta para a conta.", "If someone outbids you, it returns to your account.")),
+					Component.literal(Lang.t("Lance na última hora estende o leilão em 1h.", "A bid in the last hour extends it by 1h."))
+							.withStyle(net.minecraft.ChatFormatting.GRAY)), mx, my));
+		}
+	}
+
+	// ---------------------------------------------------------------- contratos
+
+	private int confirmAbandonId = -1;
+	private long confirmAbandonTime;
+
+	private void drawContracts(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		MarketPayloads.ContractView view = data.contracts();
+		ReputationLevel level = ReputationLevel.of(view.reputation());
+		ReputationLevel next = level.next();
+		int x0 = left + 8;
+		int fullW = W - 16;
+
+		// Faixa de reputação.
+		g.fill(x0, y0, x0 + fullW, y0 + 19, C_PANEL);
+		g.text(font, Lang.tr("Reputação"), x0 + 6, y0 + 6, C_MUTED, false);
+		int labelX = x0 + 6 + font.width(Lang.tr("Reputação")) + 5;
+		g.text(font, level.label(), labelX, y0 + 6, C_GOLD, false);
+		int barX = labelX + font.width(level.label()) + 8;
+		int barW = 80;
+		double progress = next == null ? 1.0
+				: (double) (view.reputation() - level.minPoints) / (next.minPoints - level.minPoints);
+		g.fill(barX, y0 + 8, barX + barW, y0 + 12, C_PANEL_2);
+		g.fill(barX, y0 + 8, barX + (int) (barW * Math.clamp(progress, 0, 1)), y0 + 12, C_GOLD);
+		String points = next == null ? view.reputation() + Lang.tr(" (máx.)") : view.reputation() + "/" + next.minPoints;
+		g.text(font, points, barX + barW + 5, y0 + 6, C_MUTED, false);
+		String perks = Lang.tr("Desconto ") + level.discountPercent + Lang.tr("% • Nível até ") + level.maxTier;
+		g.text(font, perks, x0 + fullW - 6 - font.width(perks), y0 + 6, C_TEXT, false);
+		if (mx >= x0 && mx < x0 + fullW && my >= y0 && my < y0 + 19) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, reputationTooltip(view, level), mx, my));
+		}
+
+		int colW = (fullW - 4) / 2;
+		int boardX = x0;
+		int activeX = x0 + colW + 4;
+		int listY = y0 + 33;
+		g.text(font, Lang.tr("Quadro de pedidos"), boardX + 2, y0 + 23, C_MUTED, false);
+		g.text(font, Lang.tr("Seus contratos (") + view.active().size() + "/" + view.slots() + ")", activeX + 2, y0 + 23, C_MUTED, false);
+
+		// Quadro.
+		if (view.board().isEmpty()) {
+			g.text(font, Lang.tr("Nenhum pedido agora. Volte mais tarde."), boardX + 4, listY + 4, C_DISABLED, false);
+		}
+		// 6 pedidos visíveis; com mais gente online o quadro cresce e rola com a roda do mouse.
+		int boardRows = view.board().size();
+		scrollRow = Math.clamp(scrollRow, 0, Math.max(0, boardRows - 6));
+		for (int i = scrollRow; i < boardRows && i < scrollRow + 6; i++) {
+			drawBoardRow(g, mx, my, view.board().get(i), boardX, listY + (i - scrollRow) * 25, colW, level,
+					view.active().size() < view.slots(), tooltips);
+		}
+		if (boardRows > 6) {
+			int trackX = boardX + colW - 3;
+			int trackH = 6 * 25 - 2;
+			int thumbH = Math.max(12, trackH * 6 / boardRows);
+			int thumbY = listY + (trackH - thumbH) * scrollRow / (boardRows - 6);
+			g.fill(trackX, listY, trackX + 2, listY + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+			String count = (scrollRow + 1) + "-" + Math.min(boardRows, scrollRow + 6) + "/" + boardRows;
+			g.text(font, count, boardX + colW - 6 - font.width(count), y0 + 23, C_DISABLED, false);
+		}
+
+		// Ativos.
+		if (view.active().isEmpty()) {
+			g.text(font, Lang.tr("Aceite um pedido no quadro ao lado."), activeX + 4, listY + 4, C_DISABLED, false);
+			g.text(font, Lang.tr("Os ativos aparecem no canto da tela."), activeX + 4, listY + 14, C_DISABLED, false);
+		}
+		for (int i = 0; i < view.active().size() && i < 4; i++) {
+			drawActiveRow(g, mx, my, view.active().get(i), activeX, listY + i * 38, colW, tooltips);
+		}
+	}
+
+	private List<Component> reputationTooltip(MarketPayloads.ContractView view, ReputationLevel current) {
+		List<Component> lines = new ArrayList<>();
+		lines.add(Component.literal(Lang.tr("Reputação com os aldeões")).withColor(C_GOLD));
+		lines.add(Component.literal(Lang.tr("Contratos concluídos: ") + view.completed()).withColor(C_MUTED));
+		for (ReputationLevel l : ReputationLevel.values()) {
+			String text = (l == current ? "» " : "   ") + l.label() + " (" + l.minPoints + "): " + l.slots
+					+ Lang.tr(" ativos, nível até ") + l.maxTier + ", " + l.discountPercent + Lang.tr("% desconto");
+			lines.add(Component.literal(text).withColor(l == current ? C_TEXT : C_MUTED));
+		}
+		lines.add(Component.literal(Lang.tr("Concluir dá reputação; atrasar ou abandonar tira.")).withColor(C_MUTED));
+		return lines;
+	}
+
+	private void drawBoardRow(GuiGraphicsExtractor g, int mx, int my, MarketPayloads.ContractRow c, int x, int y, int w,
+			ReputationLevel level, boolean hasSlot, List<Runnable> tooltips) {
+		boolean locked = c.tier() > level.maxTier;
+		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 24;
+		g.fill(x, y, x + w, y + 24, hover ? C_HOVER : locked ? C_PANEL : C_PANEL_2);
+		if (c.urgent() || c.caravan()) {
+			g.fill(x, y, x + 2, y + 24, c.caravan() ? C_PURPLE : C_GOLD);
+		}
+		ItemStack stack = ContractHudOverlay.stackOf(c.itemId());
+		g.item(stack, x + 4, y + 4);
+
+		String reward = Economy.format(c.reward());
+		int rewardW = font.width(reward);
+		String title = c.quantity() + "× " + stack.getHoverName().getString();
+		g.text(font, font.plainSubstrByWidth(title, w - 30 - rewardW), x + 23, y + 3, locked ? C_MUTED : C_TEXT, false);
+		g.text(font, reward, x + w - 4 - rewardW, y + 3, locked ? C_DISABLED : C_GOLD, false);
+
+		String stars = "★".repeat(c.tier()) + "☆".repeat(5 - c.tier());
+		g.text(font, stars, x + 23, y + 13, c.urgent() ? C_GOLD : C_BLUE, false);
+
+		int buttonW = 44;
+		if (locked) {
+			String need = ReputationLevel.requiredFor(c.tier()).label();
+			g.text(font, need, x + w - 4 - font.width(need), y + 13, C_RED, false);
+		} else {
+			String giver = font.plainSubstrByWidth(c.giver(), w - 23 - font.width(stars) - buttonW - 10);
+			g.text(font, giver, x + 27 + font.width(stars), y + 13, C_MUTED, false);
+			miniButton(g, mx, my, x + w - 4 - buttonW, y + 12, buttonW, Lang.tr("Aceitar"), !pending && hasSlot, C_BLUE, () -> {
+				pending = true;
+				ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.ACCEPT_CONTRACT, "", 0, c.id()));
+			});
+		}
+
+		if (hover) {
+			List<Component> lines = new ArrayList<>();
+			lines.add(Component.literal(c.giver() + (c.caravan() ? Lang.tr(" — CARAVANA") : c.urgent() ? Lang.tr(" — URGENTE") : ""))
+					.withColor(c.caravan() ? C_PURPLE : c.urgent() ? C_GOLD : C_TEXT));
+			lines.add(Component.literal(Lang.tr("Entregar ") + c.quantity() + "× " + stack.getHoverName().getString()));
+			lines.add(Component.literal(Lang.tr("Recompensa: ") + Economy.format(c.reward())).withColor(C_GOLD));
+			lines.add(Component.literal(Lang.tr("Prazo: ") + c.deadlineHours() + Lang.t("h depois de aceitar (só conta com você online)", "h after accepting (only counts while you're online)")).withColor(C_MUTED));
+			lines.add(Component.literal(Lang.tr("Reputação: +") + c.repGain() + Lang.tr(" ao concluir, -") + c.failPenalty() + Lang.tr(" se atrasar")).withColor(C_MUTED));
+			lines.add(Component.literal(Lang.tr("Some do quadro em ") + c.hoursLeft() + "h").withColor(C_MUTED));
+			if (minecraft != null && minecraft.player != null) {
+				int owned = MarketEngine.countSellable(minecraft.player.getInventory(), stack.getItem());
+				lines.add(Component.literal(Lang.tr("Você tem ") + owned + Lang.tr(" no inventário")).withColor(owned >= c.quantity() ? C_GREEN : C_MUTED));
+			}
+			if (locked) {
+				lines.add(Component.literal(Lang.tr("Precisa de reputação ") + ReputationLevel.requiredFor(c.tier()).label()).withColor(C_RED));
+			} else if (!hasSlot) {
+				lines.add(Component.literal(Lang.tr("Você já está no limite de contratos ativos")).withColor(C_RED));
+			}
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
+		}
+	}
+
+	private void drawActiveRow(GuiGraphicsExtractor g, int mx, int my, MarketPayloads.ContractRow c, int x, int y, int w,
+			List<Runnable> tooltips) {
+		g.fill(x, y, x + w, y + 37, C_PANEL_2);
+		if (c.urgent() || c.caravan()) {
+			g.fill(x, y, x + 2, y + 37, c.caravan() ? C_PURPLE : C_GOLD);
+		}
+		ItemStack stack = ContractHudOverlay.stackOf(c.itemId());
+		g.item(stack, x + 4, y + 3);
+
+		String reward = Economy.format(c.reward());
+		int rewardW = font.width(reward);
+		String title = c.quantity() + "× " + stack.getHoverName().getString();
+		g.text(font, font.plainSubstrByWidth(title, w - 30 - rewardW), x + 23, y + 2, C_TEXT, false);
+		g.text(font, reward, x + w - 4 - rewardW, y + 2, C_GOLD, false);
+
+		int owned = minecraft != null && minecraft.player != null
+				? MarketEngine.countSellable(minecraft.player.getInventory(), stack.getItem()) : 0;
+		int remaining = Math.max(0, c.quantity() - c.delivered());
+		int canGive = Math.min(owned, remaining);
+
+		// Barra: entregue (verde) + o que está no inventário (verde escuro).
+		int barX = x + 23;
+		int barW = w - 27;
+		int delivered = (int) ((long) barW * c.delivered() / Math.max(1, c.quantity()));
+		int pendingW = (int) ((long) barW * canGive / Math.max(1, c.quantity()));
+		g.fill(barX, y + 12, barX + barW, y + 15, C_PANEL);
+		g.fill(barX + delivered, y + 12, barX + delivered + pendingW, y + 15, 0xFF2E7D4F);
+		g.fill(barX, y + 12, barX + delivered, y + 15, C_GREEN);
+
+		String progress = c.delivered() + "/" + c.quantity() + (owned > 0 ? "  (+" + owned + Lang.tr(" no inv.)") : "");
+		g.text(font, font.plainSubstrByWidth(progress, barW - 30), barX, y + 17, C_MUTED, false);
+		String hours = c.hoursLeft() + "h";
+		g.text(font, hours, x + w - 4 - font.width(hours), y + 17, c.hoursLeft() <= 6 ? C_RED : C_MUTED, false);
+
+		miniButton(g, mx, my, barX, y + 25, 92, canGive > 0 ? Lang.tr("Entregar ") + canGive : Lang.tr("Sem itens"), !pending && canGive > 0, C_GREEN, () -> {
+			pending = true;
+			ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.DELIVER_CONTRACT, "", 0, c.id()));
+		});
+
+		boolean confirming = confirmAbandonId == c.id() && System.currentTimeMillis() - confirmAbandonTime < 3000;
+		int abandonW = 62;
+		int abandonX = x + w - 4 - abandonW;
+		miniButton(g, mx, my, abandonX, y + 25, abandonW, confirming ? Lang.tr("Confirmar?") : Lang.tr("Abandonar"), !pending, C_RED, () -> {
+			if (confirming) {
+				confirmAbandonId = -1;
+				pending = true;
+				ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.ABANDON_CONTRACT, "", 0, c.id()));
+			} else {
+				confirmAbandonId = c.id();
+				confirmAbandonTime = System.currentTimeMillis();
+			}
+		});
+		if (mx >= abandonX && mx < abandonX + abandonW && my >= y + 25 && my < y + 36) {
+			tooltips.add(() -> g.setTooltipForNextFrame(font,
+					Component.literal(Lang.tr("Abandonar custa ") + c.abandonPenalty() + Lang.tr(" de reputação; o que já entregou não volta.")), mx, my));
+		} else if (mx >= x + 4 && mx < x + 20 && my >= y + 3 && my < y + 19) {
+			tooltips.add(() -> g.setTooltipForNextFrame(font, stack, mx, my));
+		}
+	}
+
+	private void miniButton(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, String label,
+			boolean enabled, int accent, Runnable action) {
+		boolean hover = enabled && mx >= x && mx < x + w && my >= y && my < y + 11;
+		g.fill(x, y, x + w, y + 11, !enabled ? C_PANEL : shade(accent, hover ? 0.62 : 0.42));
+		if (enabled) {
+			g.fill(x, y + 10, x + w, y + 11, accent); // filete da cor embaixo
+		}
+		g.centeredText(font, label, x + w / 2, y + 2, enabled ? C_BUTTON_TEXT : C_DISABLED);
+		if (enabled) {
+			building.add(new Hotspot(x, y, w, 11, action));
+		}
+	}
+
+	// ---------------------------------------------------------------- carreira
+
+	private static final int CAREER_ROWS = 8;
+	private int careerScroll = -1;
+	private boolean careerShops;
+
+	private void drawCareer(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		MarketPayloads.CareerView career = data.career();
+		int level = career.level();
+		int x0 = left + 8;
+		int fullW = W - 16;
+
+		// Faixa do nível.
+		g.fill(x0, y0, x0 + fullW, y0 + 20, C_PANEL);
+		String lvl = Lang.tr("Nível ") + level;
+		g.text(font, lvl, x0 + 6, y0 + 6, C_GOLD, true);
+		String title = CareerLevels.title(level);
+		g.text(font, title, x0 + 12 + font.width(lvl), y0 + 6, C_TEXT, false);
+		int barX = x0 + 18 + font.width(lvl) + font.width(title);
+		int barW = 150;
+		long into = career.xp() - CareerLevels.xpAt(level);
+		long need = CareerLevels.xpToNext(level);
+		double progress = (double) into / need;
+		g.fill(barX, y0 + 8, barX + barW, y0 + 13, C_PANEL_2);
+		g.fill(barX, y0 + 8, barX + (int) (barW * Math.clamp(progress, 0, 1)), y0 + 13, C_GOLD);
+		String xpText = into + "/" + need + " XP";
+		g.text(font, xpText, barX + barW + 6, y0 + 6, C_MUTED, false);
+		if (mx >= x0 && mx < x0 + fullW && my >= y0 && my < y0 + 20) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.tr("Carreira de Comerciante")).withColor(C_GOLD),
+					Component.literal(Lang.tr("XP vem de: vender (mercado e lojas), vender um item")).withColor(C_MUTED),
+					Component.literal(Lang.tr("pela primeira vez, contratos e metas do dia.")).withColor(C_MUTED),
+					Component.literal(Lang.tr("Itens da categoria da temporada dão XP em dobro.")).withColor(C_MUTED),
+					Component.literal(Lang.tr("XP total: ") + career.xp()).withColor(C_TEXT)), mx, my));
+		}
+
+		// Trilha de recompensas (esquerda).
+		int colW = 206;
+		int listY = y0 + 36;
+		g.text(font, Lang.tr("Trilha de recompensas"), x0 + 2, y0 + 25, C_MUTED, false);
+		List<CareerLevels.Reward> rewards = CareerLevels.REWARDS;
+		int maxScroll = Math.max(0, rewards.size() - CAREER_ROWS);
+		if (careerScroll < 0) {
+			int next = 0;
+			while (next < rewards.size() && rewards.get(next).level() <= level) {
+				next++;
+			}
+			careerScroll = Math.clamp(next - 2, 0, maxScroll);
+		}
+		careerScroll = Math.clamp(careerScroll, 0, maxScroll);
+		for (int i = 0; i < CAREER_ROWS && careerScroll + i < rewards.size(); i++) {
+			CareerLevels.Reward reward = rewards.get(careerScroll + i);
+			int ry = listY + i * 18;
+			boolean unlocked = level >= reward.level();
+			boolean next = !unlocked && (careerScroll + i == 0 || level >= rewards.get(careerScroll + i - 1).level());
+			boolean hover = mx >= x0 && mx < x0 + colW && my >= ry && my < ry + 17;
+			g.fill(x0, ry, x0 + colW, ry + 17, hover ? C_HOVER : unlocked ? C_PANEL_2 : C_PANEL);
+			if (next) {
+				g.fill(x0, ry, x0 + 2, ry + 17, C_GOLD);
+			}
+			String badge = String.valueOf(reward.level());
+			g.fill(x0 + 4, ry + 3, x0 + 20, ry + 14, unlocked ? 0xFF3A5A2E : C_BG);
+			g.centeredText(font, badge, x0 + 12, ry + 5, unlocked ? C_GREEN : C_MUTED);
+			g.text(font, font.plainSubstrByWidth(reward.title(), colW - 40), x0 + 25, ry + 5,
+					unlocked ? C_TEXT : next ? C_GOLD : C_MUTED, false);
+			if (unlocked) {
+				g.text(font, "✔", x0 + colW - 12, ry + 5, C_GREEN, false);
+			}
+			if (hover) {
+				List<Component> lines = new ArrayList<>();
+				lines.add(Component.literal(Lang.tr("Nível ") + reward.level() + ": " + reward.title()).withColor(C_GOLD));
+				lines.add(Component.literal(reward.description()).withColor(C_TEXT));
+				lines.add(Component.literal(unlocked ? Lang.tr("Liberado") : Lang.tr("Faltam ")
+						+ (CareerLevels.xpAt(reward.level()) - career.xp()) + " XP").withColor(unlocked ? C_GREEN : C_MUTED));
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
+			}
+		}
+		if (maxScroll > 0) {
+			int trackX = x0 + colW + 1;
+			int trackH = CAREER_ROWS * 18 - 1;
+			int thumbH = Math.max(10, trackH * CAREER_ROWS / rewards.size());
+			int thumbY = listY + (trackH - thumbH) * careerScroll / maxScroll;
+			g.fill(trackX, listY, trackX + 2, listY + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+		}
+
+		// Temporada (direita, em cima).
+		int rx = x0 + colW + 6;
+		int rw = fullW - colW - 6;
+		MarketCategory theme = MarketCategory.byOrdinal(career.seasonTheme());
+		g.fill(rx, y0 + 24, rx + rw, y0 + 50, C_PANEL);
+		g.text(font, Lang.tr("Temporada: ") + theme.label(), rx + 4, y0 + 27, C_PURPLE, false);
+		int days = career.seasonHoursLeft() / MarketEngine.HOURS_PER_DAY;
+		int hours = career.seasonHoursLeft() % MarketEngine.HOURS_PER_DAY;
+		String remain = days > 0 ? days + "d " + hours + "h" : hours + "h";
+		g.text(font, remain, rx + rw - 4 - font.width(remain), y0 + 27, C_MUTED, false);
+		int sbW = rw - 70;
+		double sp = (double) career.seasonPoints() / Math.max(1, career.seasonGoal());
+		g.fill(rx + 4, y0 + 40, rx + 4 + sbW, y0 + 44, C_PANEL_2);
+		g.fill(rx + 4, y0 + 40, rx + 4 + (int) (sbW * Math.clamp(sp, 0, 1)), y0 + 44, career.seasonDone() ? C_GREEN : C_PURPLE);
+		String sText = career.seasonDone() ? Lang.tr("✔ concluída") : Math.min(career.seasonPoints(), career.seasonGoal()) + "/" + career.seasonGoal();
+		g.text(font, sText, rx + 8 + sbW, y0 + 38, career.seasonDone() ? C_GREEN : C_MUTED, false);
+		if (mx >= rx && mx < rx + rw && my >= y0 + 24 && my < y0 + 50) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.tr("Temporada de ") + theme.label()).withColor(C_PURPLE),
+					Component.literal(Lang.tr("Dura ") + com.cmsj.career.CareerEngine.SEASON_DAYS + Lang.tr(" dias de jogo. Vender ou entregar itens de"))
+							.withColor(C_MUTED),
+					Component.literal(theme.label() + Lang.tr(" dá XP em dobro e pontos de temporada.")).withColor(C_MUTED),
+					Component.literal(Lang.tr("Ao chegar em ") + career.seasonGoal() + Lang.tr(" pontos: prêmio em dinheiro.")).withColor(C_MUTED),
+					Component.literal(Lang.tr("Perder uma temporada não tira nada: a próxima começa do zero.")).withColor(C_MUTED)), mx, my));
+		}
+
+		// Metas do dia.
+		g.text(font, Lang.tr("Metas de hoje"), rx + 2, y0 + 54, C_MUTED, false);
+		for (int i = 0; i < career.goals().size() && i < 3; i++) {
+			MarketPayloads.GoalRow goal = career.goals().get(i);
+			int gy = y0 + 64 + i * 17;
+			g.fill(rx, gy, rx + rw, gy + 16, C_PANEL_2);
+			String xp = goal.done() ? "✔" : "+" + goal.xp() + " XP";
+			int xpW = font.width(xp);
+			g.text(font, font.plainSubstrByWidth(goal.description(), rw - 12 - xpW), rx + 4, gy + 2,
+					goal.done() ? C_GREEN : C_TEXT, false);
+			g.text(font, xp, rx + rw - 4 - xpW, gy + 2, goal.done() ? C_GREEN : C_GOLD, false);
+			double gp = (double) goal.progress() / Math.max(1, goal.target());
+			g.fill(rx + 4, gy + 12, rx + rw - 4, gy + 14, C_PANEL);
+			g.fill(rx + 4, gy + 12, rx + 4 + (int) ((rw - 8) * Math.clamp(gp, 0, 1)), gy + 14, goal.done() ? C_GREEN : C_BLUE);
+			if (mx >= rx && mx < rx + rw && my >= gy && my < gy + 16) {
+				String prog = goal.money() ? Economy.format(goal.progress()) + " / " + Economy.format(goal.target())
+						: goal.progress() + " / " + goal.target();
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(goal.description()).withColor(C_TEXT),
+						Component.literal(Lang.tr("Progresso: ") + prog).withColor(C_MUTED),
+						Component.literal(Lang.tr("Recompensa: ") + goal.xp() + Lang.tr(" XP (todas as 3: +50 XP)")).withColor(C_GOLD),
+						Component.literal(Lang.tr("Novas metas a cada dia de jogo.")).withColor(C_MUTED)), mx, my));
+			}
+		}
+
+		// Ordens e lojas (direita, embaixo).
+		int sy = y0 + 117;
+		int maxOrders = CareerLevels.maxOrders(level);
+		int maxShops = CareerLevels.maxShops(level);
+		int ow = subTab(g, mx, my, rx, sy, Lang.tr("Ordens ") + career.orders().size() + "/" + maxOrders, !careerShops,
+				() -> careerShops = false);
+		subTab(g, mx, my, rx + ow + 3, sy, Lang.tr("Lojas ") + career.shops().size() + "/" + maxShops, careerShops,
+				() -> careerShops = true);
+		int ly = sy + 14;
+		if (!careerShops) {
+			if (maxOrders == 0) {
+				g.text(font, Lang.tr("Libera no nível 3 da carreira."), rx + 4, ly + 4, C_DISABLED, false);
+			} else if (career.orders().isEmpty()) {
+				g.text(font, Lang.tr("Nenhuma ordem. Crie pelo botão"), rx + 4, ly + 4, C_DISABLED, false);
+				g.text(font, Lang.tr("\"Ordem\" na aba Comprar."), rx + 4, ly + 14, C_DISABLED, false);
+			}
+			for (int i = 0; i < career.orders().size() && i < 4; i++) {
+				MarketPayloads.OrderRow order = career.orders().get(i);
+				int oy = ly + i * 14;
+				g.fill(rx, oy, rx + rw, oy + 13, C_PANEL_2);
+				ItemStack stack = ContractHudOverlay.stackOf(order.itemId());
+				String hoursLeft = order.hoursLeft() + "h";
+				String text = order.quantity() + "× " + stack.getHoverName().getString() + " ≤ "
+						+ Economy.formatPrice(order.maxPrice());
+				g.text(font, font.plainSubstrByWidth(text, rw - 30 - font.width(hoursLeft)), rx + 4, oy + 3, C_TEXT, false);
+				g.text(font, hoursLeft, rx + rw - 18 - font.width(hoursLeft), oy + 3, C_MUTED, false);
+				miniButton(g, mx, my, rx + rw - 13, oy + 1, 11, "x", !pending, C_RED, () -> {
+					pending = true;
+					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.CANCEL_ORDER, "", 0, order.id()));
+				});
+			}
+		} else {
+			if (maxShops == 0) {
+				g.text(font, Lang.tr("Libera no nível 4 da carreira."), rx + 4, ly + 4, C_DISABLED, false);
+			} else if (career.shops().size() < maxShops) {
+				int bw = 96;
+				miniButton(g, mx, my, rx + rw - bw, sy + 1, bw, Lang.tr("+ Baú que olho"), !pending, C_GREEN, () -> {
+					pending = true;
+					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.REGISTER_SHOP, "", 0, 0));
+				});
+				if (mx >= rx + rw - bw && mx < rx + rw && my >= sy + 1 && my < sy + 12) {
+					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+							Component.literal(Lang.tr("Abrir loja num baú ou barril")).withColor(C_GREEN),
+							Component.literal(Lang.tr("Feche o mercado, mire num baú de perto, abra")).withColor(C_MUTED),
+							Component.literal(Lang.tr("o mercado (M) sem mexer a mira e clique aqui.")).withColor(C_MUTED),
+							Component.literal(Lang.tr("A cada hora, clientes compram do baú pelo preço")).withColor(C_MUTED),
+							Component.literal(Lang.tr("justo + sua margem (melhor que vender direto).")).withColor(C_MUTED)), mx, my));
+				}
+				if (career.shops().isEmpty()) {
+					g.text(font, Lang.tr("Nenhuma loja ainda."), rx + 4, ly + 4, C_DISABLED, false);
+				}
+			}
+			for (int i = 0; i < career.shops().size() && i < 4; i++) {
+				MarketPayloads.ShopRow shop = career.shops().get(i);
+				int oy = ly + i * 14;
+				g.fill(rx, oy, rx + rw, oy + 13, C_PANEL_2);
+				int statusColor = shop.status() == 0 ? C_GREEN : shop.status() == 1 ? C_GOLD : C_RED;
+				g.fill(rx + 2, oy + 4, rx + 5, oy + 9, statusColor);
+				String where = shop.x() + " " + shop.y() + " " + shop.z();
+				g.text(font, where, rx + 8, oy + 3, C_TEXT, false);
+				String last = shop.lastSold() > 0 ? "+" + Economy.format(shop.lastRevenue()) : "—";
+				g.text(font, last, rx + 12 + font.width(where), oy + 3, shop.lastSold() > 0 ? C_GOLD : C_DISABLED, false);
+				int mW = 30;
+				int mX = rx + rw - 13 - 2 - mW;
+				miniButton(g, mx, my, mX, oy + 1, mW, "+" + shop.marginPercent() + "%", !pending, C_BLUE, () -> {
+					pending = true;
+					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.SHOP_MARGIN, "", 0, shop.id()));
+				});
+				miniButton(g, mx, my, rx + rw - 13, oy + 1, 11, "x", !pending, C_RED, () -> {
+					pending = true;
+					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.REMOVE_SHOP, "", 0, shop.id()));
+				});
+				if (mx >= rx && mx < mX && my >= oy && my < oy + 13) {
+					String status = shop.status() == 0 ? Lang.tr("Aberta") : shop.status() == 1 ? Lang.tr("Vazia: coloque itens no baú")
+							: Lang.tr("O baú sumiu (quebrado ou trocado)");
+					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+							Component.literal(Lang.tr("Loja em ") + where + " (" + shop.dimension().replace("minecraft:", "") + ")")
+									.withColor(C_TEXT),
+							Component.literal(status).withColor(statusColor),
+							Component.literal(Lang.tr("Última hora: ") + shop.lastSold() + Lang.tr(" itens, ") + Economy.format(shop.lastRevenue()))
+									.withColor(C_MUTED),
+							Component.literal(Lang.tr("Total vendido: ") + Economy.format(shop.revenueTotal())).withColor(C_GOLD),
+							Component.literal(Lang.tr("Margem +") + shop.marginPercent() + Lang.tr("%: clique no botão para trocar.")).withColor(C_MUTED)),
+							mx, my));
+				}
+			}
+		}
+	}
+
+	private int subTab(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, boolean active, Runnable action) {
+		int w = font.width(label) + 10;
+		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 12;
+		g.fill(x, y, x + w, y + 12, active ? C_PANEL_2 : hover ? C_HOVER : C_PANEL);
+		if (active) {
+			g.fill(x, y + 11, x + w, y + 12, C_GOLD);
+		}
+		g.text(font, label, x + 5, y + 2, active ? C_TEXT : C_MUTED, false);
+		building.add(new Hotspot(x, y, w, 12, action));
+		return w;
+	}
+
+	// ---------------------------------------------------------------- banco
+
+	private void bankAction(MarketPayloads.BankAction action, long amount, int id) {
+		pending = true;
+		ClientPlayNetworking.send(new MarketPayloads.BankRequest(action, amount, id));
+	}
+
+	/** Lê "150", "150,50", "1.500,50" ou "150.5" como centavos (0 se inválido). */
+	private static long parseMoney(String text) {
+		String s = text.replace("$", "").replace(" ", "").trim();
+		if (s.isEmpty()) {
+			return 0;
+		}
+		if (s.contains(",")) {
+			s = s.replace(".", "").replace(',', '.');
+		}
+		try {
+			double value = Double.parseDouble(s);
+			return value <= 0 || value > 9e13 ? 0 : Math.round(value * 100);
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private void moneyCard(GuiGraphicsExtractor g, int x, int y, int w, String label, long value, int color, String note,
+			int noteColor) {
+		g.fill(x, y, x + w, y + 23, C_PANEL_2);
+		g.text(font, label, x + 5, y + 3, C_MUTED, false);
+		String v = Economy.format(value);
+		g.text(font, v, x + w - 5 - font.width(v), y + 3, color, true);
+		g.text(font, font.plainSubstrByWidth(note, w - 10), x + 5, y + 13, noteColor, false);
+	}
+
+	private void drawBank(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		MarketPayloads.BankView bank = data.bank();
+		int x0 = left + 8;
+		int colW = 206;
+
+		// Conta corrente.
+		g.fill(x0, y0, x0 + colW, y1, C_PANEL);
+		g.text(font, Lang.tr("Conta corrente"), x0 + 6, y0 + 5, C_GOLD, false);
+		boolean near = bank.nearBranch();
+		String branch = near ? Lang.t("● Caixa por perto", "● Cash machine nearby") : Lang.t("○ Longe de um Caixa", "○ No cash machine nearby");
+		int branchX = x0 + colW - 6 - font.width(branch);
+		g.text(font, branch, branchX, y0 + 5, near ? C_GREEN : C_RED, false);
+		if (mx >= branchX && mx < x0 + colW && my >= y0 + 3 && my < y0 + 14) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Agência", "Bank branch")).withColor(C_GOLD),
+					Component.literal(Lang.t("Depositar e sacar só perto (6 blocos) de um", "Deposit and withdraw only within 6 blocks")).withColor(C_MUTED),
+					Component.literal(Lang.t("Caixa Eletrônico ou do sino de uma vila.", "of a Cash Machine or a village bell.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Receita: ferro, ouro, vidro e redstone.", "Recipe: iron, gold, glass pane and redstone.")).withColor(C_DISABLED),
+					Component.literal(Lang.t("Empréstimos e ações funcionam em qualquer lugar.", "Loans and stocks work anywhere.")).withColor(C_DISABLED)), mx, my));
+		}
+		moneyCard(g, x0 + 6, y0 + 17, colW - 12, Lang.tr("No bolso"), data.balance(), C_GOLD, Lang.t("Compra no mercado • " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " some se morrer", "Buys at the market • " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " lost on death"), C_RED);
+		moneyCard(g, x0 + 6, y0 + 43, colW - 12, Lang.tr("Na conta"), bank.account(), C_GREEN, Lang.tr("Segura • saque para gastar"), C_MUTED);
+		g.text(font, Lang.tr("Valor $"), x0 + 6, y0 + 77, C_MUTED, false);
+		long typed = parseMoney(amountBox.getValue());
+		int bw = (colW - 16) / 2;
+		bigButton(g, mx, my, x0 + 6, y0 + 94, bw, Lang.tr("Depositar"), near && !pending && typed > 0 && data.balance() > 0, C_GREEN,
+				() -> bankAction(MarketPayloads.BankAction.DEPOSIT, typed, 0));
+		bigButton(g, mx, my, x0 + 10 + bw, y0 + 94, bw, Lang.tr("Sacar"), near && !pending && typed > 0 && bank.account() > 0, C_GOLD,
+				() -> bankAction(MarketPayloads.BankAction.WITHDRAW, typed, 0));
+		bigButton(g, mx, my, x0 + 6, y0 + 113, bw, Lang.tr("Depositar tudo"), near && !pending && data.balance() > 0, C_GREEN,
+				() -> bankAction(MarketPayloads.BankAction.DEPOSIT, Long.MAX_VALUE, 0));
+		bigButton(g, mx, my, x0 + 10 + bw, y0 + 113, bw, Lang.tr("Sacar tudo"), near && !pending && bank.account() > 0, C_GOLD,
+				() -> bankAction(MarketPayloads.BankAction.WITHDRAW, Long.MAX_VALUE, 0));
+
+		long debt = 0;
+		for (MarketPayloads.LoanRow loan : bank.loans()) {
+			debt += loan.debt();
+		}
+		long profit = bank.portfolioValue() - bank.portfolioCost();
+		labelValue(g, x0 + 6, y0 + 138, colW - 12, Lang.tr("Ações"), Economy.format(bank.portfolioValue()), C_BLUE);
+		if (bank.portfolioCost() > 0) {
+			String pl = (profit >= 0 ? "+" : "") + percent((double) profit / bank.portfolioCost(), false);
+			g.text(font, pl, x0 + 50, y0 + 138, profit >= 0 ? C_GREEN : C_RED, false);
+		}
+		labelValue(g, x0 + 6, y0 + 149, colW - 12, Lang.tr("Dívidas"), debt > 0 ? "-" + Economy.format(debt) : Economy.format(0),
+				debt > 0 ? C_RED : C_MUTED);
+		g.fill(x0 + 6, y0 + 160, x0 + colW - 6, y0 + 161, C_BORDER);
+		long net = data.balance() + bank.account() + bank.portfolioValue() - debt;
+		labelValue(g, x0 + 6, y0 + 165, colW - 12, Lang.tr("Patrimônio"), Economy.format(net), net >= 0 ? C_GOLD : C_RED);
+
+		// Empréstimos.
+		int rx = x0 + colW + 6;
+		int rw = W - 16 - colW - 6;
+		g.fill(rx, y0, rx + rw, y1, C_PANEL);
+		g.text(font, Lang.tr("Empréstimos"), rx + 6, y0 + 5, C_GOLD, false);
+		int stars = ReputationLevel.of(data.contracts().reputation()).maxTier;
+		String starText = "★".repeat(stars) + "☆".repeat(5 - stars);
+		g.text(font, starText, rx + rw - 6 - font.width(starText), y0 + 5, C_BLUE, false);
+		g.text(font, Lang.tr("Limite: ") + Economy.format(bank.loanLimit()) + Lang.t(" cada • até " + com.cmsj.data.EconomySettings.bank().maxLoans(), " each • up to " + com.cmsj.data.EconomySettings.bank().maxLoans()), rx + 6, y0 + 17, C_TEXT, false);
+		g.text(font, Lang.t("Juros " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + "/h compostos • prazo " + com.cmsj.data.EconomySettings.bank().loanDays() + " dias", rate(com.cmsj.data.EconomySettings.bank().loanRate()) + "/h compound interest • " + com.cmsj.data.EconomySettings.bank().loanDays() + "-day term"), rx + 6, y0 + 27, C_MUTED, false);
+		if (mx >= rx && mx < rx + rw && my >= y0 && my < y0 + 37) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.tr("Limite por estrela dos contratos")).withColor(C_GOLD),
+					Component.literal("★ $10 • ★★ $50 • ★★★ $200 • ★★★★ $750 • ★★★★★ $2.500").withColor(C_MUTED),
+					Component.literal(Lang.t("Juros sobre juros: a dívida cresce " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " a cada hora (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/dia).", "Compound interest: debt grows " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " every hour (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/day).")).withColor(C_MUTED),
+Component.literal(Lang.t("Prazo e juros só correm enquanto você está online.", "Deadline and interest only run while you're online.")).withColor(C_MUTED),
+					Component.literal(Lang.tr("No vencimento o banco cobra da conta corrente.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Se não der: -25 de reputação, juros sobem (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)", "If it can't: -25 reputation, interest rises (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)")).withColor(C_RED),
+					Component.literal(Lang.tr("e -10 de reputação por dia de atraso.")).withColor(C_RED)), mx, my));
+		}
+
+		if (bank.loans().isEmpty()) {
+			g.text(font, Lang.tr("Nenhum empréstimo ativo."), rx + 6, y0 + 44, C_DISABLED, false);
+		}
+		boolean overdue = false;
+		for (int i = 0; i < bank.loans().size() && i < 2; i++) {
+			MarketPayloads.LoanRow loan = bank.loans().get(i);
+			overdue |= loan.overdueHours() > 0;
+			int ly = y0 + 40 + i * 34;
+			g.fill(rx + 4, ly, rx + rw - 4, ly + 31, C_PANEL_2);
+			if (loan.overdueHours() > 0) {
+				g.fill(rx + 4, ly, rx + 6, ly + 31, C_RED);
+			}
+			g.text(font, Lang.tr("Pegou ") + Economy.format(loan.principal()), rx + 9, ly + 3, C_MUTED, false);
+			String owe = Lang.tr("Deve ") + Economy.format(loan.debt());
+			g.text(font, owe, rx + rw - 8 - font.width(owe), ly + 3, loan.overdueHours() > 0 ? C_RED : C_GOLD, false);
+			String when = loan.overdueHours() > 0 ? Lang.tr("ATRASADO há ") + loan.overdueHours() + "h"
+					: Lang.tr("Vence em ") + loan.hoursLeft() + "h";
+			g.text(font, when, rx + 9, ly + 18, loan.overdueHours() > 0 || loan.hoursLeft() <= 12 ? C_RED : C_MUTED, false);
+			miniButton(g, mx, my, rx + rw - 60, ly + 17, 52, Lang.tr("Pagar"), !pending && (bank.account() + data.balance()) > 0,
+					C_GREEN, () -> bankAction(MarketPayloads.BankAction.REPAY_LOAN, 0, loan.id()));
+			if (mx >= rx + rw - 60 && mx < rx + rw - 8 && my >= ly + 17 && my < ly + 28) {
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(Lang.tr("Pagar ") + Economy.format(loan.debt())).withColor(C_GREEN),
+						Component.literal(Lang.tr("Sai primeiro da conta corrente e, se faltar, do bolso.")).withColor(C_MUTED),
+						Component.literal(Lang.tr("Se não der tudo, paga o que tiver.")).withColor(C_MUTED)), mx, my));
+			}
+		}
+
+		g.text(font, Lang.tr("Novo empréstimo"), rx + 6, y0 + 112, C_MUTED, false);
+		boolean canLoan = !pending && bank.loans().size() < 2 && !overdue;
+		int lw = (rw - 16) / 3;
+		int[] parts = {25, 50, 100};
+		for (int i = 0; i < parts.length; i++) {
+			long value = Math.max(100, bank.loanLimit() * parts[i] / 100);
+			bigButton(g, mx, my, rx + 6 + i * (lw + 2), y0 + 123, lw, Economy.format(value), canLoan, C_BLUE,
+					() -> bankAction(MarketPayloads.BankAction.TAKE_LOAN, value, 0));
+		}
+		String reason = overdue ? Lang.tr("Quite o atrasado para pegar outro.") : bank.loans().size() >= 2 ? Lang.tr("Limite de 2 empréstimos.")
+				: Lang.tr("Cai no bolso na hora.");
+		g.text(font, reason, rx + 6, y0 + 144, overdue ? C_RED : C_MUTED, false);
+		g.text(font, Lang.tr("Mais estrelas nos contratos = mais limite."), rx + 6, y0 + 156, C_DISABLED, false);
+		g.text(font, Lang.tr("Atrasar tira reputação dos contratos."), rx + 6, y0 + 167, C_DISABLED, false);
+	}
+
+	// ---------------------------------------------------------------- bolsa
+
+	private static final int STOCK_LIST_W = 230;
+	private static final int STOCK_ROW_H = 13;
+	private int selectedCompany = -1;
+	private long stockQty = 1;
+	private int stockScroll;
+	private MarketCategory stockCategory;
+	private boolean stockMine;
+
+	private MarketPayloads.CompanyRow company(int id) {
+		for (MarketPayloads.CompanyRow c : data.companies()) {
+			if (c.id() == id) {
+				return c;
+			}
+		}
+		return null;
+	}
+
+	private static double change24(MarketPayloads.CompanyRow c) {
+		float[] h = c.history();
+		if (h.length < 2) {
+			return 0;
+		}
+		float past = h[Math.max(0, h.length - 25)];
+		return past <= 0 ? 0 : (c.price() - past) / past;
+	}
+
+	private long maxStockQty() {
+		MarketPayloads.CompanyRow c = company(selectedCompany);
+		if (c == null) {
+			return 1;
+		}
+		long buy = (long) Math.floor(data.balance() / (c.price() * 1.005));
+		return Math.max(1, Math.max(buy, c.shares()));
+	}
+
+	private List<MarketPayloads.CompanyRow> visibleCompanies() {
+		String query = search == null ? "" : search.getValue().trim().toLowerCase(PT_BR);
+		List<MarketPayloads.CompanyRow> rows = new ArrayList<>();
+		for (MarketPayloads.CompanyRow c : data.companies()) {
+			if (stockCategory != null && c.category() != stockCategory.ordinal()) {
+				continue;
+			}
+			if (stockMine && c.shares() <= 0) {
+				continue;
+			}
+			if (!query.isEmpty() && !c.name().toLowerCase(PT_BR).contains(query)
+					&& !c.ticker().toLowerCase(PT_BR).contains(query)) {
+				continue;
+			}
+			rows.add(c);
+		}
+		if (stockMine) {
+			rows.sort(Comparator.comparingDouble((MarketPayloads.CompanyRow c) -> -c.price() * c.shares()));
+		} else {
+			rows.sort(Comparator.comparing(MarketPayloads.CompanyRow::ticker));
+		}
+		return rows;
+	}
+
+	private void drawStocks(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		int x0 = left + 8;
+		g.fill(x0, y0, x0 + STOCK_LIST_W, y1, C_PANEL);
+
+		// Filtros.
+		String catLabel = stockCategory == null ? Lang.tr("Todas") : stockCategory.label();
+		smallButton(g, mx, my, x0 + 2, y0 + 1, 66, font.plainSubstrByWidth(catLabel, 62), true, () -> {
+			MarketCategory[] values = MarketCategory.values();
+			stockCategory = stockCategory == null ? values[0]
+					: stockCategory.ordinal() + 1 < values.length ? values[stockCategory.ordinal() + 1] : null;
+			stockScroll = 0;
+		});
+		smallButton(g, mx, my, x0 + 70, y0 + 1, 46, Lang.tr("Minhas"), true, () -> {
+			stockMine = !stockMine;
+			stockScroll = 0;
+		});
+		if (stockMine) {
+			g.outline(x0 + 70, y0 + 1, 46, 14, C_GOLD);
+		}
+
+		// Lista.
+		int listY = y0 + 18;
+		int visible = (y1 - listY) / STOCK_ROW_H;
+		List<MarketPayloads.CompanyRow> rows = visibleCompanies();
+		stockScroll = Math.clamp(stockScroll, 0, Math.max(0, rows.size() - visible));
+		if (rows.isEmpty()) {
+			g.text(font, stockMine ? Lang.tr("Você ainda não tem ações.") : Lang.tr("Nenhuma empresa encontrada."), x0 + 6, listY + 4,
+					C_DISABLED, false);
+		}
+		for (int i = 0; i < visible && stockScroll + i < rows.size(); i++) {
+			MarketPayloads.CompanyRow c = rows.get(stockScroll + i);
+			int ry = listY + i * STOCK_ROW_H;
+			boolean hover = mx >= x0 && mx < x0 + STOCK_LIST_W - 4 && my >= ry && my < ry + STOCK_ROW_H - 1;
+			boolean selected = c.id() == selectedCompany;
+			if (hover || selected) {
+				g.fill(x0 + 1, ry, x0 + STOCK_LIST_W - 4, ry + STOCK_ROW_H - 1, selected ? C_PANEL_2 : C_HOVER);
+			}
+			if (selected) {
+				g.fill(x0 + 1, ry, x0 + 3, ry + STOCK_ROW_H - 1, C_BLUE);
+			}
+			if (c.shares() > 0) {
+				g.fill(x0 + 4, ry + 5, x0 + 6, ry + 7, C_GOLD);
+			}
+			g.text(font, c.ticker(), x0 + 8, ry + 2, C_TEXT, false);
+			double change = change24(c);
+			String pct = percent(change, true);
+			String price = Economy.formatPrice(c.price());
+			int pctX = x0 + STOCK_LIST_W - 6 - font.width(pct);
+			int priceX = x0 + STOCK_LIST_W - 50 - font.width(price);
+			g.text(font, pct, pctX, ry + 2, change >= 0 ? C_GREEN : C_RED, false);
+			g.text(font, price, priceX, ry + 2, C_GOLD, false);
+			g.text(font, font.plainSubstrByWidth(c.name(), priceX - (x0 + 44) - 4), x0 + 44, ry + 2, C_MUTED, false);
+			building.add(new Hotspot(x0, ry, STOCK_LIST_W - 4, STOCK_ROW_H - 1, () -> {
+				if (selectedCompany != c.id()) {
+					selectedCompany = c.id();
+					stockQty = 1;
+				}
+			}));
+		}
+		if (rows.size() > visible) {
+			int trackX = x0 + STOCK_LIST_W - 3;
+			int trackH = visible * STOCK_ROW_H;
+			int thumbH = Math.max(10, trackH * visible / rows.size());
+			int thumbY = listY + (trackH - thumbH) * stockScroll / Math.max(1, rows.size() - visible);
+			g.fill(trackX, listY, trackX + 2, listY + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+		}
+
+		// Detalhe.
+		int rx = x0 + STOCK_LIST_W + 6;
+		int rw = W - 16 - STOCK_LIST_W - 6;
+		g.fill(rx, y0, rx + rw, y1, C_PANEL);
+		MarketPayloads.CompanyRow c = company(selectedCompany);
+		int px = rx + 6;
+		int w = rw - 12;
+		if (c == null) {
+			drawPortfolio(g, px, y0, w);
+			return;
+		}
+		g.text(font, font.plainSubstrByWidth(c.name(), w), px, y0 + 5, C_TEXT, false);
+		g.text(font, c.ticker() + " • " + MarketCategory.byOrdinal(c.category()).label(), px, y0 + 15, C_MUTED, false);
+		String price = Economy.formatPrice(c.price());
+		g.text(font, price, px + w - font.width(price), y0 + 15, C_GOLD, true);
+		double change = change24(c);
+		String chText = Lang.tr("24h ") + (change >= 0 ? "▲ " : "▼ ") + percent(Math.abs(change), false);
+		g.text(font, chText, px, y0 + 26, change >= 0 ? C_GREEN : C_RED, false);
+		String divText = c.dividendYield() > 0
+				? "Div. " + yieldText(c.dividendYield()) + Lang.t("/dia", "/day")
+				: Lang.t("Sem dividendos", "No dividends");
+		g.text(font, divText, px + w - font.width(divText), y0 + 26, c.dividendYield() > 0 ? C_GOLD : C_DISABLED, false);
+		if (mx >= px + w - font.width(divText) && mx < px + w && my >= y0 + 24 && my < y0 + 35) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Dividendos", "Dividends")).withColor(C_GOLD),
+					Component.literal(c.dividendYield() > 0
+							? Lang.t("Paga " + yieldText(c.dividendYield()) + " do preço da ação por dia,",
+							Lang.tr("Pays ") + yieldText(c.dividendYield()) + Lang.tr(" of the share price per day,"))
+							: Lang.t("Essa empresa reinveste tudo: não paga renda,", "This company reinvests everything: no income,")).withColor(C_MUTED),
+					Component.literal(c.dividendYield() > 0
+							? Lang.t("direto na conta corrente, à meia-noite do mercado.", "straight to your checking account at market midnight.")
+: Lang.t("aposta só na valorização da ação.", "you only bet on the share price.")).withColor(C_MUTED),
+						Component.literal(c.dividendYield() > 0
+								? Lang.t("≈" + yieldText(c.dividendYield() * com.cmsj.data.EconomySettings.bank().dividendMonthDays()) + " por mês (" + com.cmsj.data.EconomySettings.bank().dividendMonthDays() + " dias de jogo).",
+								"≈" + yieldText(c.dividendYield() * com.cmsj.data.EconomySettings.bank().dividendMonthDays()) + " per month (" + com.cmsj.data.EconomySettings.bank().dividendMonthDays() + " game days).")
+								: "").withColor(C_GOLD)), mx, my));
+		}
+		drawSeries(g, mx, my, c.history(), (float) c.price(), px, y0 + 37, w, 46);
+
+		g.text(font, Lang.tr("Você tem ") + c.shares() + Lang.tr(" ações"), px, y0 + 88, C_TEXT, false);
+		if (c.shares() > 0) {
+			double avg = (double) c.cost() / c.shares();
+			double value = c.price() * c.shares();
+			double pl = value - c.cost();
+			g.text(font, Lang.tr("Médio ") + Economy.formatPrice(avg), px, y0 + 98, C_MUTED, false);
+			String plText = (pl >= 0 ? "+" : "-") + Economy.format(Math.round(Math.abs(pl)));
+			g.text(font, plText, px + w - font.width(plText), y0 + 98, pl >= 0 ? C_GREEN : C_RED, false);
+		} else {
+			g.text(font, Lang.tr("Sobe e desce com o setor e os eventos."), px, y0 + 98, C_DISABLED, false);
+		}
+		if (c.dividendYield() > 0) {
+			long perDay = (long) Math.floor(c.price() * c.dividendYield() * Math.max(c.shares(), stockQty));
+			String who = c.shares() > 0 ? Lang.t("Sua renda/dia", "Your income/day")
+					: Lang.t("Renda/dia de " + stockQty + " ações", "Income/day for " + stockQty + " shares");
+			labelValue(g, px, y0 + 112, w, who, "+" + Economy.format(perDay), C_GREEN);
+		}
+
+		// Quantidade.
+		int qy = y1 - 50;
+		long maxBuy = (long) Math.floor(data.balance() / (c.price() * 1.005));
+		smallButton(g, mx, my, px, qy, 14, "-", true, () -> stockQty = Math.max(1, stockQty - 1));
+		g.fill(px + 16, qy, px + 60, qy + 14, C_PANEL_2);
+		g.centeredText(font, String.valueOf(stockQty), px + 38, qy + 3, C_TEXT);
+		smallButton(g, mx, my, px + 62, qy, 14, "+", true, () -> stockQty = Math.min(maxStockQty(), stockQty + 1));
+		smallButton(g, mx, my, px + 80, qy, 22, "10", true, () -> stockQty = Math.min(maxStockQty(), 10));
+		smallButton(g, mx, my, px + 104, qy, 26, "100", true, () -> stockQty = Math.min(maxStockQty(), 100));
+		smallButton(g, mx, my, px + 132, qy, w - 132, Lang.tr("Máx"), true, () -> stockQty = Math.max(1, maxStockQty()));
+		if (mx >= px + 132 && mx < px + w && my >= qy && my < qy + 14) {
+			tooltips.add(() -> g.setTooltipForNextFrame(font, Component.literal(Lang.tr("Máximo: compra com todo o bolso ou vende tudo que tem")), mx, my));
+		}
+
+		long gross = Math.round(c.price() * stockQty);
+		long fee = Math.max(1, Math.round(gross * 0.005));
+		g.text(font, Lang.tr("Total ") + Economy.format(gross), px, qy + 18, C_TEXT, false);
+		String feeText = "+" + Economy.format(fee) + Lang.tr(" taxa");
+		g.text(font, feeText, px + w - font.width(feeText), qy + 18, C_MUTED, false);
+
+		int half = (w - 2) / 2;
+		boolean canBuy = !pending && maxBuy >= 1;
+		boolean canSell = !pending && c.shares() > 0;
+		bigButton(g, mx, my, px, y1 - 20, half, canBuy ? Lang.tr("Comprar") : Lang.tr("Falta no bolso"), canBuy, C_GREEN,
+				() -> bankAction(MarketPayloads.BankAction.BUY_SHARES, stockQty, c.id()));
+		bigButton(g, mx, my, px + half + 2, y1 - 20, half, Lang.tr("Vender"), canSell, C_GOLD,
+				() -> bankAction(MarketPayloads.BankAction.SELL_SHARES, stockQty, c.id()));
+	}
+
+	private void drawPortfolio(GuiGraphicsExtractor g, int px, int y0, int w) {
+		MarketPayloads.BankView bank = data.bank();
+		g.text(font, Lang.tr("Sua carteira"), px, y0 + 5, C_GOLD, false);
+		labelValue(g, px, y0 + 18, w, Lang.tr("Valor"), Economy.format(bank.portfolioValue()), C_BLUE);
+		labelValue(g, px, y0 + 28, w, Lang.tr("Investido"), Economy.format(bank.portfolioCost()), C_MUTED);
+		long profit = bank.portfolioValue() - bank.portfolioCost();
+		labelValue(g, px, y0 + 38, w, Lang.tr("Lucro"), (profit >= 0 ? "+" : "-") + Economy.format(Math.abs(profit)),
+				profit >= 0 ? C_GREEN : C_RED);
+		labelValue(g, px, y0 + 48, w, Lang.t("Dividendos/dia", "Dividends/day"), "+" + Economy.format(bank.expectedDividend()), C_GREEN);
+		labelValue(g, px, y0 + 58, w, Lang.t("Já recebido", "Received so far"), Economy.format(bank.dividendsTotal()), C_MUTED);
+		List<MarketPayloads.CompanyRow> mine = new ArrayList<>();
+		for (MarketPayloads.CompanyRow c : data.companies()) {
+			if (c.shares() > 0) {
+				mine.add(c);
+			}
+		}
+		mine.sort(Comparator.comparingDouble((MarketPayloads.CompanyRow c) -> -c.price() * c.shares()));
+		int y = y0 + 74;
+		if (mine.isEmpty()) {
+			g.text(font, Lang.tr("Selecione uma empresa na lista"), px, y, C_MUTED, false);
+			g.text(font, Lang.tr("para ver o gráfico e comprar."), px, y + 10, C_MUTED, false);
+			g.text(font, Lang.tr("Compra com o dinheiro do bolso;"), px, y + 30, C_DISABLED, false);
+			g.text(font, Lang.tr("a venda volta para o bolso."), px, y + 40, C_DISABLED, false);
+			g.text(font, Lang.t("Taxa de corretagem: " + rate(com.cmsj.data.EconomySettings.bank().stockFee()) + ".", "Brokerage fee: " + rate(com.cmsj.data.EconomySettings.bank().stockFee()) + "."), px, y + 50, C_DISABLED, false);
+			return;
+		}
+		for (int i = 0; i < mine.size() && i < 9 && y + i * 11 < y0 + 178; i++) {
+			MarketPayloads.CompanyRow c = mine.get(i);
+			double pl = c.price() * c.shares() - c.cost();
+			g.text(font, c.ticker() + " ×" + c.shares(), px, y + i * 11, C_TEXT, false);
+			String v = (pl >= 0 ? "+" : "-") + Economy.format(Math.round(Math.abs(pl)));
+			g.text(font, v, px + w - font.width(v), y + i * 11, pl >= 0 ? C_GREEN : C_RED, false);
+		}
+	}
+
+	/** Gráfico de linha simples com dica do valor ao passar o mouse. */
+	private void drawSeries(GuiGraphicsExtractor g, int mx, int my, float[] values, float current, int x, int y, int w, int h) {
+		g.fill(x, y, x + w, y + h, C_PANEL_2);
+		if (values.length < 2) {
+			g.centeredText(font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
+			return;
+		}
+		float[] v = values.clone();
+		v[v.length - 1] = current;
+		float min = Float.MAX_VALUE;
+		float max = -Float.MAX_VALUE;
+		for (float f : v) {
+			min = Math.min(min, f);
+			max = Math.max(max, f);
+		}
+		float pad = Math.max((max - min) * 0.1f, max * 0.01f);
+		min -= pad;
+		max += pad;
+		float range = Math.max(max - min, 1e-6f);
+		boolean up = v[v.length - 1] >= v[0];
+		int line = up ? C_GREEN : C_RED;
+		int area = (line & 0x00FFFFFF) | 0x30000000;
+		int prevY = -1;
+		for (int px = 0; px < w - 2; px++) {
+			double t = (double) px / (w - 3) * (v.length - 1);
+			int i = (int) Math.floor(t);
+			double frac = t - i;
+			double val = i + 1 < v.length ? v[i] * (1 - frac) + v[i + 1] * frac : v[i];
+			int py = y + h - 2 - (int) Math.round((val - min) / range * (h - 4));
+			int sx = x + 1 + px;
+			g.fill(sx, py, sx + 1, y + h - 1, area);
+			int a = prevY < 0 ? py : Math.min(prevY, py);
+			int b = prevY < 0 ? py : Math.max(prevY, py);
+			g.fill(sx, a, sx + 1, b + 1, line);
+			prevY = py;
+		}
+		if (mx >= x && mx < x + w && my >= y && my < y + h) {
+			int idx = Math.clamp((int) Math.round((double) (mx - x) / (w - 1) * (v.length - 1)), 0, v.length - 1);
+			int hoursAgo = v.length - 1 - idx;
+			g.fill(mx, y, mx + 1, y + h, 0x60FFFFFF);
+			g.setTooltipForNextFrame(font, Component.literal(Economy.formatPrice(v[idx])
+					+ (hoursAgo == 0 ? Lang.tr(" (agora)") : Lang.tr(" (há ") + hoursAgo + Lang.tr("h)"))), mx, my);
+		}
+	}
+
+	private static List<Component> enchantNames(ItemStack stack) {
+		ItemEnchantments enchantments = stack.getOrDefault(EnchantmentHelper.getComponentType(stack), ItemEnchantments.EMPTY);
+		List<Component> names = new ArrayList<>();
+		for (var entry : enchantments.entrySet()) {
+			names.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
+		}
+		return names;
+	}
+
+	private void drawFooter(GuiGraphicsExtractor g) {
+		int y = top + H - 20;
+		g.fill(left + 8, y, left + W - 8, y + 14, C_PANEL);
+		int textY = y + 3;
+		int maxW = W - 24;
+
+		if (!status.isEmpty() && System.currentTimeMillis() - statusTime < 6000) {
+			int color = statusKind == 1 ? C_GREEN : C_RED;
+			g.text(font, font.plainSubstrByWidth(status, maxW), left + 12, textY, color, false);
+			return;
+		}
+
+		// Letreiro: alterna entre as notícias e o resumo do mercado.
+		List<MarketPayloads.EventRow> events = data.events();
+		int slot = (int) ((System.currentTimeMillis() / 5000) % (events.size() + 1));
+		if (slot < events.size()) {
+			MarketPayloads.EventRow event = events.get(slot);
+			String text = Lang.tr("NOTÍCIA » ") + event.title() + ": " + event.description() + " (" + event.hoursLeft() + Lang.tr("h)");
+			g.text(font, font.plainSubstrByWidth(text, maxW), left + 12, textY, event.priceUp() ? C_GREEN : C_RED, false);
+			return;
+		}
+
+		ItemRow best = null;
+		ItemRow worst = null;
+		for (ItemRow row : data.items()) {
+			if (mode == Mode.BUY && !row.forSale()) {
+				continue; // na compra, só o que dá para comprar agora
+			}
+			if (best == null || change24(row) > change24(best)) {
+				best = row;
+			}
+			if (worst == null || change24(row) < change24(worst)) {
+				worst = row;
+			}
+		}
+		if (best == null) {
+			return;
+		}
+		String up = Lang.tr("▲ Maior alta: ") + name(best) + " " + percent(change24(best), true);
+		String down = Lang.tr("▼ Maior queda: ") + name(worst) + " " + percent(change24(worst), true);
+		g.text(font, font.plainSubstrByWidth(up, maxW / 2 - 4), left + 12, textY, C_GREEN, false);
+		g.text(font, font.plainSubstrByWidth(down, maxW / 2 - 4), left + 12 + maxW / 2, textY, C_RED, false);
+	}
+
+	// ---------------------------------------------------------------- componentes
+
+	private void smallButton(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, String label, boolean enabled, Runnable action) {
+		boolean hover = enabled && mx >= x && mx < x + w && my >= y && my < y + 14;
+		g.fill(x, y, x + w, y + 14, hover ? C_HOVER : C_PANEL_2);
+		g.outline(x, y, w, 14, hover ? C_MUTED : C_BORDER);
+		g.centeredText(font, label, x + w / 2, y + 3, enabled ? C_TEXT : C_DISABLED);
+		if (enabled) {
+			building.add(new Hotspot(x, y, w, 14, action));
+		}
+	}
+
+	private void bigButton(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, String label,
+			boolean enabled, int accent, Runnable action) {
+		boolean hover = enabled && mx >= x && mx < x + w && my >= y && my < y + 16;
+		int bg = !enabled ? C_PANEL_2 : shade(accent, hover ? 0.62 : 0.42);
+		g.fill(x, y, x + w, y + 16, bg);
+		if (enabled) {
+			g.fill(x, y + 15, x + w, y + 16, accent);
+		}
+		g.centeredText(font, label, x + w / 2, y + 4, enabled ? C_BUTTON_TEXT : C_DISABLED);
+		if (enabled) {
+			building.add(new Hotspot(x, y, w, 16, action));
+		}
+	}
+
+	/** Escurece a cor ({@code factor} 1 = igual, 0 = preto). */
+	private static int shade(int color, double factor) {
+		int r = (int) ((color >> 16 & 0xFF) * factor);
+		int gr = (int) ((color >> 8 & 0xFF) * factor);
+		int b = (int) ((color & 0xFF) * factor);
+		return 0xFF000000 | r << 16 | gr << 8 | b;
+	}
+
+	/** Rendimento diário de dividendos, com duas casas (ex.: 0,25%). */
+	private static String yieldText(double fraction) {
+		NumberFormat nf = NumberFormat.getNumberInstance(Lang.en() ? Locale.US : PT_BR);
+		nf.setMinimumFractionDigits(2);
+		nf.setMaximumFractionDigits(2);
+		return nf.format(fraction * 100) + "%";
+	}
+
+	/** Taxa configurável, com até duas casas (ex.: 90%, 0,25%). */
+	private static String rate(double fraction) {
+		NumberFormat nf = NumberFormat.getNumberInstance(Lang.en() ? Locale.US : PT_BR);
+		nf.setMaximumFractionDigits(2);
+		return nf.format(fraction * 100) + "%";
+	}
+
+	private static String percent(double fraction, boolean signed) {
+		NumberFormat nf = NumberFormat.getNumberInstance(PT_BR);
+		nf.setMinimumFractionDigits(1);
+		nf.setMaximumFractionDigits(1);
+		String text = nf.format(fraction * 100) + "%";
+		return signed && fraction >= 0 ? "+" + text : text;
+	}
+
+	private static String premiumText(ItemRow row) {
+		double p = row.buyPremium();
+		return (p == Math.floor(p) ? String.valueOf((int) p) : String.format(PT_BR, "%.1f", p)) + "×";
+	}
+
+	private static String compactCount(int count) {
+		if (count >= 10000) {
+			return count / 1000 + "k";
+		}
+		if (count >= 1000) {
+			return String.format(PT_BR, "%.1fk", count / 1000.0);
+		}
+		return String.valueOf(count);
+	}
+
+	// ---------------------------------------------------------------- entrada
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		List<Hotspot> current = hotspots;
+		if ((search.visible && search.isMouseOver(event.x(), event.y()))
+				|| (amountBox.visible && amountBox.isMouseOver(event.x(), event.y()))) {
+			return super.mouseClicked(event, doubleClick);
+		}
+		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+			return false;
+		}
+		search.setFocused(false);
+		amountBox.setFocused(false);
+		setFocused(null);
+		for (int i = current.size() - 1; i >= 0; i--) {
+			Hotspot hotspot = current.get(i);
+			if (hotspot.contains(event.x(), event.y())) {
+				if (minecraft != null) {
+					minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+				}
+				hotspot.action().run();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		int detailX = left + W - 8 - DETAIL_W;
+		if (mode.isMarket() && mouseX >= detailX && selectedId != null) {
+			// Rolar sobre o painel ajusta a quantidade.
+			int step = scrollY > 0 ? 1 : -1;
+			quantity = Math.clamp(quantity + step, 1, maxQuantity(row(selectedId)));
+			return true;
+		}
+		if (mode == Mode.STOCKS) {
+			if (mouseX >= left + 8 + STOCK_LIST_W && selectedCompany >= 0) {
+				stockQty = Math.clamp(stockQty + (scrollY > 0 ? 1 : -1), 1, Math.max(1, maxStockQty()));
+			} else {
+				stockScroll -= (int) Math.signum(scrollY);
+			}
+			return true;
+		}
+		if (mode == Mode.CAREER) {
+			careerScroll = Math.clamp(careerScroll - (int) Math.signum(scrollY), 0,
+					Math.max(0, CareerLevels.REWARDS.size() - CAREER_ROWS));
+			return true;
+		}
+		scrollRow -= (int) Math.signum(scrollY);
+		return true;
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		// "E" (inventário) também fecha, como em outras telas do jogo, se não estiver digitando.
+		if (!search.isFocused() && !amountBox.isFocused() && minecraft != null
+				&& minecraft.options.keyInventory.matches(event)) {
+			onClose();
+			return true;
+		}
+		return super.keyPressed(event);
+	}
+}

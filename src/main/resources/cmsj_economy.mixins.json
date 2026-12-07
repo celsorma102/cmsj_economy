@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"package": "com.cmsj.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"ExampleMixin",
+		"ShopExplosionMixin",
+		"ShopHopperMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	},
+	"overwrites": {
+		"requireAnnotations": true
+	}
+}

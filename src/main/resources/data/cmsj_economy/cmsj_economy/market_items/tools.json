@@ -1,0 +1,32 @@
+{
+  "category": "tools",
+  "items": {
+    "minecraft:wooden_pickaxe": 60,
+    "minecraft:wooden_axe": 60,
+    "minecraft:stone_pickaxe": 80,
+    "minecraft:stone_axe": 80,
+    "minecraft:stone_shovel": 80,
+    "minecraft:fishing_rod": 150,
+    "minecraft:brush": 150,
+    "minecraft:lead": 200,
+    "minecraft:flint_and_steel": 400,
+    "minecraft:iron_shovel": 400,
+    "minecraft:spyglass": 330,
+    "minecraft:shears": 750,
+    "minecraft:iron_hoe": 750,
+    "minecraft:bucket": 1100,
+    "minecraft:iron_pickaxe": 1150,
+    "minecraft:iron_axe": 1150,
+    "minecraft:compass": 1500,
+    "minecraft:golden_pickaxe": 2200,
+    "minecraft:name_tag": 2500,
+    "minecraft:clock": 2900,
+    "minecraft:saddle": 3000,
+    "minecraft:diamond_shovel": {"price": 16000, "buy_premium": 2.0},
+    "minecraft:diamond_hoe": {"price": 31000, "buy_premium": 2.0},
+    "minecraft:diamond_pickaxe": {"price": 46000, "buy_premium": 2.0},
+    "minecraft:diamond_axe": {"price": 46000, "buy_premium": 2.0},
+    "minecraft:netherite_pickaxe": {"price": 300000, "buy_premium": 2.0},
+    "minecraft:netherite_axe": {"price": 300000, "buy_premium": 2.0}
+  }
+}

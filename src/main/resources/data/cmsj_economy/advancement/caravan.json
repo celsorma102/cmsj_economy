@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:contracts_10",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:chest_minecart"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.caravan.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.caravan.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

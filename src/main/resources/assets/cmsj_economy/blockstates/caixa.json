@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=south": {
+      "model": "cmsj_economy:block/caixa"
+    },
+    "facing=west": {
+      "model": "cmsj_economy:block/caixa",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "cmsj_economy:block/caixa",
+      "y": 180
+    },
+    "facing=east": {
+      "model": "cmsj_economy:block/caixa",
+      "y": 270
+    }
+  }
+}

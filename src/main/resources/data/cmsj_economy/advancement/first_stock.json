@@ -1,0 +1,28 @@
+{
+  "parent": "cmsj_economy:use_caixa",
+  "criteria": {
+    "done": {
+      "trigger": "minecraft:impossible"
+    }
+  },
+  "display": {
+    "icon": {
+      "id": "minecraft:map"
+    },
+    "title": {
+      "translate": "advancements.cmsj_economy.first_stock.title"
+    },
+    "description": {
+      "translate": "advancements.cmsj_economy.first_stock.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "requirements": [
+    [
+      "done"
+    ]
+  ]
+}

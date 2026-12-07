@@ -1,0 +1,24 @@
+{
+  "category": "mob_drops",
+  "items": {
+    "minecraft:rotten_flesh": 5,
+    "minecraft:feather": 10,
+    "minecraft:bone": 20,
+    "minecraft:string": 20,
+    "minecraft:ink_sac": 20,
+    "minecraft:spider_eye": 30,
+    "minecraft:rabbit_hide": 30,
+    "minecraft:gunpowder": 60,
+    "minecraft:leather": 60,
+    "minecraft:prismarine_shard": 60,
+    "minecraft:glow_ink_sac": 80,
+    "minecraft:slime_ball": 100,
+    "minecraft:magma_cream": {"price": 200, "buy_premium": 3.0},
+    "minecraft:ender_pearl": {"price": 400, "buy_premium": 5.0},
+    "minecraft:phantom_membrane": 500,
+    "minecraft:blaze_rod": {"price": 600, "buy_premium": 6.0},
+    "minecraft:ghast_tear": {"price": 1500, "buy_premium": 3.0},
+    "minecraft:shulker_shell": {"price": 6000, "buy_premium": 2.5},
+    "minecraft:nether_star": {"price": 150000, "buy_premium": 2.0}
+  }
+}
