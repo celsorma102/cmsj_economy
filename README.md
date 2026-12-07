@@ -1,9 +1,213 @@
-# CMSJ_economy
+# CMSJ Economy
 
-## Setup
+Mod de economia completa para **Minecraft 26.3** (Fabric). O dinheiro tem valor de verdade: os preços sobem e
+descem conforme o que os jogadores compram e vendem, eventos mexem no mercado, empresas pagam dividendos e
+cada baú pode virar uma loja.
 
-For setup instructions, please see the [Fabric Documentation page](https://docs.fabricmc.net/develop/getting-started/creating-a-project#setting-up) related to the IDE that you are using.
+Funciona no singleplayer e em servidores. Os textos estão em **português e inglês** e seguem o idioma de
+cada jogador.
 
-## License
+---
 
-This template is available under the CC0 license. Feel free to learn from it and incorporate it in your own projects.
+## Índice
+
+- [Como começar](#como-começar)
+- [Mercado](#mercado)
+- [Contratos e reputação](#contratos-e-reputação)
+- [Carreira](#carreira)
+- [Banco, empréstimos e ações](#banco-empréstimos-e-ações)
+- [Lojas de baú](#lojas-de-baú)
+- [Jornal diário](#jornal-diário)
+- [Multiplayer](#multiplayer)
+- [Comandos](#comandos)
+- [Personalização por datapack](#personalização-por-datapack)
+- [Instalação](#instalação)
+- [Compilando o código](#compilando-o-código)
+- [Créditos e licença](#créditos-e-licença)
+
+---
+
+## Como começar
+
+1. Aperte **M** (ou use `/mercado`) para abrir o mercado.
+2. Venda o que você coletou na aba **Vender** e compre na aba **Comprar**.
+3. Pegue contratos no quadro para ganhar dinheiro e reputação.
+4. Construa um **Caixa** para guardar o dinheiro no banco. Quem morre perde 90% do que tem no bolso.
+
+```
+Receita do Caixa
+ [ferro]  [painel de vidro]  [ferro]
+ [ouro ]  [   redstone    ]  [ouro ]
+ [ferro]  [     ferro     ]  [ferro]
+```
+
+> O dinheiro do **bolso** compra no mercado. O dinheiro da **conta corrente** fica seguro. Depositar e sacar
+> só funciona perto de um Caixa ou do sino de uma vila.
+
+## Mercado
+
+- **Mais de 200 itens** em 9 categorias: blocos, minérios, ferramentas, combate, redstone, agricultura,
+  comida, drops e diversos.
+- **Preços dinâmicos.** Vender muito derruba o preço, e comprar muito faz o preço subir. Com o tempo os preços
+  voltam ao normal. Itens baratos são líquidos; itens caros reagem mais rápido.
+- **Diferença entre compra e venda (spread).** Não dá para lucrar comprando e revendendo na hora.
+- **Itens de progressão** (obsidiana, vara de blaze, diamante...) custam bem mais para comprar do que rendem
+  ao vender. Assim o mercado não pula etapas do jogo.
+- **Vitrine rotativa.** Nem tudo está à venda o tempo todo, e a cada 6 horas alguns itens saem e outros chegam.
+- **Eventos de mercado.** Escassez de madeira, corrida do ouro, greve dos mineiros, febre do diamante e outros
+  mexem nos preços de uma categoria por alguns dias.
+- **Ofertas especiais e leilões.** Itens encantados (alguns lendários) e leilões contra rivais com lance secreto.
+- **Ordens de compra.** O mercado compra um item sozinho quando ele chega ou quando o preço cai até o valor
+  que você pediu.
+
+## Contratos e reputação
+
+- O quadro de contratos traz pedidos do tipo "entregue 64 troncos até amanhã". Quem cumpre recebe dinheiro e
+  reputação.
+- A **reputação** vai de ★ a ★★★★★. Mais estrelas liberam contratos maiores, mais contratos ao mesmo tempo,
+  desconto no mercado e limites maiores de empréstimo.
+- Eventos de mercado geram contratos que pagam mais (por exemplo, madeira durante a escassez).
+- Perder o prazo custa reputação.
+
+## Carreira
+
+Comprar, vender, cumprir contratos e manter lojas dá experiência de comerciante. São **50 níveis** com
+recompensas, por exemplo:
+
+| Nível | Recompensa |
+|---|---|
+| 3 | Ordens de compra |
+| 4 | Primeira loja de baú |
+| 10 | Caravanas: pedidos grandes com recompensa alta |
+| 12 / 18 / 25 | Vendas no mercado rendem +3% / +6% / +8% |
+| 15 | Informante: veja o que chega na próxima troca da vitrine |
+| 20 | Título de Mercador |
+| 30 | Título de Barão do Comércio, até 6 lojas |
+
+Depois do nível 50 vem o **prestígio**, com bônus a cada nível.
+
+## Banco, empréstimos e ações
+
+- **Conta corrente.** O dinheiro guardado não se perde quando você morre. Os dividendos e o faturamento das
+  lojas caem direto nela.
+- **Empréstimos** com juros compostos por hora. O limite depende da reputação. Se a dívida vencer, o banco
+  cobra da conta, os juros sobem e você perde reputação.
+- **Bolsa de valores.** Empresas fictícias ligadas aos setores do mercado. O preço das ações acompanha o setor
+  e os eventos. Muitas pagam **dividendos diários**, calculados num "mês" curto de 7 dias de jogo.
+
+## Lojas de baú
+
+A partir do nível 4 da carreira, registre um baú ou barril como loja na aba **Carreira**.
+
+- **Clientes** aparecem a cada hora e compram do estoque. Mais clientes vêm com nível alto, uma vila por
+  perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal.
+- **Tela própria para o dono.** Mostra o faturamento das últimas 24 horas, o lucro, os clientes, a fidelidade
+  e a margem de lucro. A margem pode ser definida para a loja inteira ou para cada item (role o mouse sobre
+  ele).
+- **Venda para outros jogadores.** Se você ativar essa opção, outros jogadores compram da sua loja por uma tela
+  própria, pagando do bolso, e o dinheiro cai na sua conta.
+- **Proteção.** Só o dono (ou um op agachado) abre, quebra e gerencia a loja. Explosões não destroem lojas e
+  funis não puxam itens delas.
+- **Indicador automático.** Um letreiro flutuante mostra o dono e o item em destaque.
+- **Ranking semanal de lojistas.** Os 3 que mais faturam na semana ganham prêmios, e o 1º ganha uma conquista.
+
+## Jornal diário
+
+A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no mercado.
+
+- **De graça:** classificados das lojas dos jogadores e coluna social (ranking, campeões).
+- **Edição completa (paga):**
+  - maiores altas e quedas do dia;
+  - item mais vendido;
+  - destaques da bolsa;
+  - item para ficar de olho;
+  - vitrine de raridades e leilões;
+  - o **boato do dia**, um evento que pode acontecer amanhã.
+- Os boatos têm fonte confiável ou de taverna, e alguns são falsos. Quem acredita no boato certo sai na frente.
+- **Classificados.** Anuncie sua loja por 24 horas para ganhar destaque e +1 cliente por hora.
+
+## Multiplayer
+
+- O quadro de contratos cresce com o número de jogadores online.
+- Prazos de contratos e juros de empréstimos só correm enquanto o dono está online.
+- Jogadores compram uns dos outros pelas lojas de baú.
+- Ranking semanal e jornal compartilhados por todos.
+
+## Comandos
+
+| Comando | Quem | O que faz |
+|---|---|---|
+| `/mercado` · `/market` | todos | Abre o mercado (atalho: **M**) |
+| `/balance [jogador]` | todos | Mostra o saldo do bolso e da conta |
+| `/pay <jogador> <valor>` | todos | Transfere dinheiro |
+| `/lojas` · `/shops` | todos | Lista suas lojas e o ranking semanal |
+| `/jornal` · `/news` | todos | Abre o jornal do dia |
+| `/jornal novaedicao` | op | Fecha a edição agora e sorteia um novo boato |
+| `/leilao` | op | Abre um leilão agora |
+| `/economia catalogo` | op | Mostra quantos itens o mercado tem |
+| `/economia item <id>` | op | Mostra categoria, preço base e ágio de um item |
+| `/economia config` | op | Mostra o que o `settings.json` mudou em relação ao padrão |
+
+## Personalização por datapack
+
+Quase tudo pode ser ajustado por datapack, sem recompilar. Os dados são relidos com `/reload`.
+
+- **Catálogo do mercado:** adicione itens (inclusive de outros mods, por id ou por tag), mude preços e remova
+  itens.
+- **`settings.json`:**
+  - juros e prazo dos empréstimos;
+  - perda ao morrer e saldo inicial;
+  - chance de eventos e limites de preço;
+  - tamanho do quadro de contratos;
+  - prêmios do ranking;
+  - preços do jornal e outros valores.
+
+  Cada datapack traz só o que quer mudar.
+- **Tags:**
+  - `shop_containers`: blocos que podem virar loja;
+  - `not_sellable`: itens proibidos no mercado;
+  - `village_poi`: o que conta como vila.
+
+Guia completo com exemplos: **[docs/datapacks.md](docs/datapacks.md)**.
+
+## Instalação
+
+1. Instale o [Fabric Loader](https://fabricmc.net/use/) **0.20.1 ou mais novo** para Minecraft **26.3**.
+2. Coloque na pasta `mods` o `.jar` do CMSJ Economy e o [Fabric API](https://modrinth.com/mod/fabric-api).
+3. É preciso ter **Java 25 ou mais novo**.
+
+Em servidores, o mod precisa estar **no servidor e em todos os clientes**, por causa das telas próprias.
+
+## Compilando o código
+
+```powershell
+./gradlew.bat build
+```
+
+O `.jar` fica em `build/libs/`. Para testar:
+
+| Comando | O que abre |
+|---|---|
+| `./gradlew.bat runClient` | Jogo com o mod |
+| `./gradlew.bat runServer` | Servidor de desenvolvimento |
+
+O GitHub Actions também compila a cada push. O resultado fica na aba **Actions**, em "Artifacts".
+
+**Estrutura do código** (`src/main/java/com/cmsj`):
+
+| Pasta | Conteúdo |
+|---|---|
+| `market/` | Mercado, catálogo, eventos e leilões |
+| `contract/` | Contratos e reputação |
+| `career/` | Carreira, lojas de baú e ranking |
+| `bank/` | Conta corrente, empréstimos e bolsa |
+| `news/` | Jornal diário |
+| `data/` | Datapacks: catálogo, `settings.json` e tags |
+| `network/` | Pacotes entre servidor e cliente |
+| `src/client/` | Telas: mercado, lojas e jornal |
+
+## Créditos e licença
+
+- Modelo do bloco Caixa: **"Minecraft ATM"**, de **lol_nl**, licenciado sob
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- O código está sob a licença do arquivo [LICENSE](LICENSE).
