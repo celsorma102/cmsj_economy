@@ -1,0 +1,18 @@
+{
+  "title": {
+    "pt": "Feira da Colheita",
+    "en": "Harvest Fair"
+  },
+  "description": {
+    "pt": "Outono: cultivos e comida valem mais na venda.",
+    "en": "Autumn: crops and food sell for more."
+  },
+  "period_days": 28,
+  "start_day": 15,
+  "duration_days": 3,
+  "sell_multiplier": 1.25,
+  "categories": [
+    "farming",
+    "food"
+  ]
+}

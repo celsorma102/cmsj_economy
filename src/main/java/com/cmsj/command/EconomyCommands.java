@@ -117,7 +117,26 @@ public final class EconomyCommands {
 					ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("Catálogo: " + total + " itens negociáveis.",
 							"Catalog: " + total + " tradeable items.")), false);
 					return total;
-				})));
+				}))
+				.then(Commands.literal("eventos").executes(EconomyCommands::seasonal)));
+	}
+
+	/** Lista os eventos sazonais dos datapacks e quando cada um acontece. */
+	private static int seasonal(CommandContext<CommandSourceStack> ctx) {
+		var defs = com.cmsj.data.SeasonalEvents.all();
+		long hours = com.cmsj.market.MarketEngine.data(ctx.getSource().getServer()).totalHours;
+		long day = hours / com.cmsj.market.MarketEngine.HOURS_PER_DAY + 1;
+		ctx.getSource().sendSuccess(() -> Component.literal(Lang.t(defs.size() + " evento(s) sazonal(is) • hoje é o dia " + day,
+				defs.size() + " seasonal event(s) • today is day " + day)), false);
+		for (var def : defs) {
+			boolean active = def.active(hours);
+			int left = def.hoursLeft(hours);
+			String when = active ? Lang.t("ATIVO, acaba em " + left + "h", "ACTIVE, ends in " + left + "h")
+					: Lang.t("começa em " + left + "h", "starts in " + left + "h");
+			ctx.getSource().sendSuccess(() -> Component.literal(" • " + def.title() + " (" + def.id() + "): " + when
+					+ Lang.t(" • a cada ", " • every ") + def.periodDays() + Lang.t(" dias", " days")), false);
+		}
+		return defs.size();
 	}
 
 	private static int catalogItem(CommandContext<CommandSourceStack> ctx, String raw) {

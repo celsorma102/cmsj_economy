@@ -91,6 +91,9 @@ public final class MarketNetworking {
 				case REPAY_LOAN -> BankEngine.repay(player, payload.id());
 				case BUY_SHARES -> BankEngine.buyShares(player, payload.id(), payload.amount());
 				case SELL_SHARES -> BankEngine.sellShares(player, payload.id(), payload.amount());
+				case INVEST -> com.cmsj.bank.BankProducts.invest(player, payload.amount(), payload.id());
+				case INSURE -> com.cmsj.bank.BankProducts.insure(player, payload.id());
+				case BUY_LICENSE -> com.cmsj.bank.BankProducts.buyLicense(player, payload.id());
 			};
 			send(player, false, result.success() ? 1 : 2, result.message());
 		}));
@@ -157,6 +160,10 @@ public final class MarketNetworking {
 			events.add(new MarketPayloads.EventRow(event.event.title(), event.event.description(),
 					event.duration - event.elapsed, event.event.isPriceUp()));
 		}
+		for (com.cmsj.data.SeasonalEvents.Def def : com.cmsj.data.SeasonalEvents.active(data.totalHours)) {
+			events.add(new MarketPayloads.EventRow("★ " + def.title(), def.description(), def.hoursLeft(data.totalHours),
+					def.favorable()));
+		}
 
 		List<MarketPayloads.OfferRow> offers = new ArrayList<>();
 		for (MarketData.Offer offer : data.offers) {
@@ -210,9 +217,24 @@ public final class MarketNetworking {
 		for (BankData.Holding h : bank.holdingsOf(player.getUUID()).values()) {
 			cost += h.cost;
 		}
+		List<MarketPayloads.InvestmentRow> investments = new ArrayList<>();
+		for (BankData.Investment v : bank.investmentsOf(player.getUUID())) {
+			investments.add(new MarketPayloads.InvestmentRow(v.id, v.principal, v.payout, v.hoursLeft, v.totalHours));
+		}
+		BankData.Policy policy = bank.insurance.get(player.getUUID());
+		List<MarketPayloads.LicenseRow> licenses = new ArrayList<>();
+		for (var e : bank.licensesOf(player.getUUID()).entrySet()) {
+			try {
+				licenses.add(new MarketPayloads.LicenseRow(com.cmsj.market.MarketCategory.valueOf(e.getKey()).ordinal(), e.getValue()));
+			} catch (IllegalArgumentException ignored) {
+				// categoria que não existe mais
+			}
+		}
+		licenses.sort(java.util.Comparator.comparingInt(MarketPayloads.LicenseRow::category));
 		return new MarketPayloads.BankView(bank.account(player.getUUID()), BankEngine.loanLimit(server, player.getUUID()),
 				loans, BankEngine.portfolioValue(bank, player.getUUID()), cost, BankEngine.nearBranch(player),
-				BankEngine.dividendsTotal(bank, player.getUUID()), BankEngine.expectedDividend(bank, player.getUUID()));
+				BankEngine.dividendsTotal(bank, player.getUUID()), BankEngine.expectedDividend(bank, player.getUUID()),
+				investments, policy == null ? -1 : policy.plan, policy == null ? 0 : policy.hoursToBill, licenses);
 	}
 
 	private static List<MarketPayloads.AuctionRow> auctions(MinecraftServer server, ServerPlayer player) {

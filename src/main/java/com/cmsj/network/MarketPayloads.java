@@ -301,7 +301,13 @@ public final class MarketPayloads {
 	// ------------------------------------------------------------------ banco e bolsa
 
 	public enum BankAction {
-		DEPOSIT, WITHDRAW, TAKE_LOAN, REPAY_LOAN, BUY_SHARES, SELL_SHARES;
+		DEPOSIT, WITHDRAW, TAKE_LOAN, REPAY_LOAN, BUY_SHARES, SELL_SHARES,
+		/** Renda fixa: {@code amount} centavos, {@code id} = índice do prazo. */
+		INVEST,
+		/** Seguro: {@code id} = índice do plano, -1 cancela. */
+		INSURE,
+		/** Licença: {@code id} = ordinal da categoria. */
+		BUY_LICENSE;
 
 		static BankAction byOrdinal(int i) {
 			BankAction[] values = values();
@@ -345,9 +351,40 @@ public final class MarketPayloads {
 		}
 	}
 
-	/** Conta corrente, empréstimos e resumo da carteira de ações. */
+	/** Aplicação de renda fixa. */
+	public record InvestmentRow(int id, long principal, long payout, int hoursLeft, int totalHours) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeVarInt(id);
+			buf.writeVarLong(principal);
+			buf.writeVarLong(payout);
+			buf.writeVarInt(hoursLeft);
+			buf.writeVarInt(totalHours);
+		}
+
+		static InvestmentRow read(RegistryFriendlyByteBuf buf) {
+			return new InvestmentRow(buf.readVarInt(), buf.readVarLong(), buf.readVarLong(), buf.readVarInt(), buf.readVarInt());
+		}
+	}
+
+	/** Licença ativa: ordinal da categoria e horas (online) restantes. */
+	public record LicenseRow(int category, int hoursLeft) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeVarInt(category);
+			buf.writeVarInt(hoursLeft);
+		}
+
+		static LicenseRow read(RegistryFriendlyByteBuf buf) {
+			return new LicenseRow(buf.readVarInt(), buf.readVarInt());
+		}
+	}
+
+	/**
+	 * Conta corrente, empréstimos, resumo da carteira de ações e os outros produtos do banco.
+	 * {@code insurancePlan}: índice do plano de seguro, -1 sem seguro.
+	 */
 	public record BankView(long account, long loanLimit, List<LoanRow> loans, long portfolioValue, long portfolioCost,
-			boolean nearBranch, long dividendsTotal, long expectedDividend) {
+			boolean nearBranch, long dividendsTotal, long expectedDividend, List<InvestmentRow> investments,
+			int insurancePlan, int insuranceHoursToBill, List<LicenseRow> licenses) {
 		void write(RegistryFriendlyByteBuf buf) {
 			buf.writeVarLong(account);
 			buf.writeVarLong(loanLimit);
@@ -358,6 +395,12 @@ public final class MarketPayloads {
 			buf.writeBoolean(nearBranch);
 			buf.writeVarLong(dividendsTotal);
 			buf.writeVarLong(expectedDividend);
+			buf.writeVarInt(investments.size());
+			investments.forEach(v -> v.write(buf));
+			buf.writeVarInt(insurancePlan + 1);
+			buf.writeVarInt(insuranceHoursToBill);
+			buf.writeVarInt(licenses.size());
+			licenses.forEach(l -> l.write(buf));
 		}
 
 		static BankView read(RegistryFriendlyByteBuf buf) {
@@ -368,8 +411,25 @@ public final class MarketPayloads {
 			for (int i = 0; i < n; i++) {
 				loans.add(LoanRow.read(buf));
 			}
-			return new BankView(account, limit, loans, buf.readVarLong(), buf.readVarLong(), buf.readBoolean(),
-					buf.readVarLong(), buf.readVarLong());
+			long portfolioValue = buf.readVarLong();
+			long portfolioCost = buf.readVarLong();
+			boolean near = buf.readBoolean();
+			long dividendsTotal = buf.readVarLong();
+			long expected = buf.readVarLong();
+			n = Math.min(buf.readVarInt(), 16);
+			List<InvestmentRow> investments = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				investments.add(InvestmentRow.read(buf));
+			}
+			int plan = buf.readVarInt() - 1;
+			int toBill = buf.readVarInt();
+			n = Math.min(buf.readVarInt(), 16);
+			List<LicenseRow> licenses = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				licenses.add(LicenseRow.read(buf));
+			}
+			return new BankView(account, limit, loans, portfolioValue, portfolioCost, near, dividendsTotal, expected,
+					investments, plan, toBill, licenses);
 		}
 	}
 

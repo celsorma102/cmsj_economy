@@ -133,6 +133,47 @@ public class BankData extends SavedData {
 		}
 	}
 
+	/** Aplicação de renda fixa: rende {@code payout} ao fim do prazo (as horas só correm com o dono online). */
+	public static final class Investment {
+		static final Codec<Investment> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.INT.fieldOf("id").forGetter(v -> v.id),
+				Codec.LONG.fieldOf("principal").forGetter(v -> v.principal),
+				Codec.LONG.fieldOf("payout").forGetter(v -> v.payout),
+				Codec.INT.fieldOf("hours_left").forGetter(v -> v.hoursLeft),
+				Codec.INT.fieldOf("total_hours").forGetter(v -> v.totalHours)
+		).apply(i, Investment::new));
+
+		public final int id;
+		public final long principal;
+		public final long payout;
+		public int hoursLeft;
+		public final int totalHours;
+
+		public Investment(int id, long principal, long payout, int hoursLeft, int totalHours) {
+			this.id = id;
+			this.principal = principal;
+			this.payout = payout;
+			this.hoursLeft = hoursLeft;
+			this.totalHours = totalHours;
+		}
+	}
+
+	/** Seguro de vida: índice do plano no {@code settings.json} e horas (online) até a próxima cobrança. */
+	public static final class Policy {
+		static final Codec<Policy> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.INT.fieldOf("plan").forGetter(p -> p.plan),
+				Codec.INT.fieldOf("hours_to_bill").forGetter(p -> p.hoursToBill)
+		).apply(i, Policy::new));
+
+		public int plan;
+		public int hoursToBill;
+
+		public Policy(int plan, int hoursToBill) {
+			this.plan = plan;
+			this.hoursToBill = hoursToBill;
+		}
+	}
+
 	private static final Codec<Map<String, Holding>> HOLDINGS = Codec.unboundedMap(Codec.STRING, Holding.CODEC);
 
 	private static final Codec<BankData> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -143,9 +184,12 @@ public class BankData extends SavedData {
 			Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("last_sector", Map.of()).forGetter(d -> d.lastSector),
 			Codec.unboundedMap(Codec.STRING, Codec.DOUBLE).optionalFieldOf("last_event", Map.of()).forGetter(d -> d.lastEvent),
 			Codec.INT.fieldOf("next_id").forGetter(d -> d.nextId),
-				Codec.BOOL.fieldOf("initialized").forGetter(d -> d.initialized),
-				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG).optionalFieldOf("dividends", Map.of()).forGetter(d -> d.dividends),
-				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG).optionalFieldOf("last_dividend", Map.of()).forGetter(d -> d.lastDividend)
+			Codec.BOOL.fieldOf("initialized").forGetter(d -> d.initialized),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG).optionalFieldOf("dividends", Map.of()).forGetter(d -> d.dividends),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.LONG).optionalFieldOf("last_dividend", Map.of()).forGetter(d -> d.lastDividend),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Investment.CODEC.listOf()).optionalFieldOf("investments", Map.of()).forGetter(d -> d.investments),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Policy.CODEC).optionalFieldOf("insurance", Map.of()).forGetter(d -> d.insurance),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.unboundedMap(Codec.STRING, Codec.INT)).optionalFieldOf("licenses", Map.of()).forGetter(d -> d.licenses)
 		).apply(i, BankData::new));
 
 	public static final SavedDataType<BankData> TYPE = new SavedDataType<>(
@@ -171,14 +215,21 @@ public class BankData extends SavedData {
 	public final Map<UUID, Long> dividends;
 	/** Dividendos recebidos no último pagamento. */
 	public final Map<UUID, Long> lastDividend;
+	/** Aplicações de renda fixa de cada jogador. */
+	public final Map<UUID, List<Investment>> investments;
+	/** Seguro de vida ativo de cada jogador. */
+	public final Map<UUID, Policy> insurance;
+	/** Licenças de cada jogador: nome da categoria → horas (online) restantes. */
+	public final Map<UUID, Map<String, Integer>> licenses;
 
 	public BankData() {
-		this(Map.of(), Map.of(), List.of(), Map.of(), Map.of(), Map.of(), 1, false, Map.of(), Map.of());
+		this(Map.of(), Map.of(), List.of(), Map.of(), Map.of(), Map.of(), 1, false, Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 	}
 
 	private BankData(Map<UUID, Long> accounts, Map<UUID, List<Loan>> loans, List<Company> companies,
 			Map<UUID, Map<String, Holding>> holdings, Map<String, Double> lastSector, Map<String, Double> lastEvent,
-			int nextId, boolean initialized, Map<UUID, Long> dividends, Map<UUID, Long> lastDividend) {
+			int nextId, boolean initialized, Map<UUID, Long> dividends, Map<UUID, Long> lastDividend,
+			Map<UUID, List<Investment>> investments, Map<UUID, Policy> insurance, Map<UUID, Map<String, Integer>> licenses) {
 		this.accounts = new HashMap<>(accounts);
 		this.loans = new HashMap<>();
 		loans.forEach((k, v) -> this.loans.put(k, new ArrayList<>(v)));
@@ -191,6 +242,19 @@ public class BankData extends SavedData {
 		this.initialized = initialized;
 		this.dividends = new HashMap<>(dividends);
 		this.lastDividend = new HashMap<>(lastDividend);
+		this.investments = new HashMap<>();
+		investments.forEach((k, v) -> this.investments.put(k, new ArrayList<>(v)));
+		this.insurance = new HashMap<>(insurance);
+		this.licenses = new HashMap<>();
+		licenses.forEach((k, v) -> this.licenses.put(k, new HashMap<>(v)));
+	}
+
+	public List<Investment> investmentsOf(UUID player) {
+		return investments.computeIfAbsent(player, k -> new ArrayList<>());
+	}
+
+	public Map<String, Integer> licensesOf(UUID player) {
+		return licenses.computeIfAbsent(player, k -> new HashMap<>());
 	}
 
 	public long account(UUID player) {

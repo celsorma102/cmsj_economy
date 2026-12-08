@@ -28,12 +28,53 @@
     "village_radius": 48,
     "caixa_radius": 8,
     "ranking_days": 7,
-    "ranking_prizes": [50000, 25000, 10000]
+    "ranking_prizes": [
+      50000,
+      25000,
+      10000
+    ]
   },
   "news": {
     "edition_price": 200,
     "ad_price": 2000,
     "ad_hours": 24,
     "fake_rumor_chance": 0.3
+  },
+  "fixed_income": {
+    "terms": [
+      {
+        "days": 1,
+        "rate": 0.01
+      },
+      {
+        "days": 3,
+        "rate": 0.035
+      },
+      {
+        "days": 7,
+        "rate": 0.09
+      }
+    ],
+    "min_amount": 1000,
+    "max_active": 3
+  },
+  "insurance": {
+    "death_loss": 0.3,
+    "plans": [
+      {
+        "coverage": 50000,
+        "daily_price": 300
+      },
+      {
+        "coverage": 500000,
+        "daily_price": 2000
+      }
+    ]
+  },
+  "licenses": {
+    "price": 5000,
+    "days": 7,
+    "sell_bonus": 0.1,
+    "max_active": 2
   }
 }

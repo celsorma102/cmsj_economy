@@ -41,6 +41,8 @@ public class CMSJ_economy implements ModInitializer {
 		// Datapacks: catálogo do mercado e settings.json (relidos a cada /reload).
 		ResourceLoader.get(PackType.SERVER_DATA).registerReloadListener(com.cmsj.data.CatalogLoader.ID,
 				new com.cmsj.data.CatalogLoader());
+		ResourceLoader.get(PackType.SERVER_DATA).registerReloadListener(com.cmsj.data.SeasonalEvents.ID,
+				new com.cmsj.data.SeasonalEvents());
 		ResourceLoader.get(PackType.SERVER_DATA).registerReloadListener(com.cmsj.data.EconomySettings.ID,
 				new com.cmsj.data.EconomySettings.Loader());
 		MarketNetworking.registerServer();

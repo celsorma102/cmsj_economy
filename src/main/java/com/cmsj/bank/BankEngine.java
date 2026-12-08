@@ -155,14 +155,16 @@ public final class BankEngine {
 		if (wallet <= 0) {
 			return;
 		}
-		long lost = Math.round(wallet * com.cmsj.data.EconomySettings.bank().deathLoss());
+		long lost = BankProducts.deathLoss(server, player.getUUID(), wallet);
+		boolean insured = BankProducts.planOf(data(server), player.getUUID()) != null;
 		Economy.setBalance(server, player.getUUID(), wallet - lost);
 		if (lost >= 100_00) {
 			Advancements.grant(player, "died_rich");
 		}
 		Lang.say(player, () -> Component.literal("[Banco] Você morreu e perdeu " + Economy.format(lost)
 				+ Lang.tr(" que estavam no bolso.")).withStyle(ChatFormatting.RED)
-				.append(Component.literal(Lang.tr(" Deposite na conta corrente para proteger seu dinheiro.")).withStyle(ChatFormatting.GRAY)));
+				.append(Component.literal(insured ? Lang.t(" O seguro de vida cobriu parte da perda.", " Your life insurance covered part of the loss.")
+						: Lang.tr(" Deposite na conta corrente para proteger seu dinheiro.")).withStyle(ChatFormatting.GRAY)));
 	}
 
 	// ------------------------------------------------------------------ empréstimos
@@ -431,6 +433,7 @@ public final class BankEngine {
 		BankData data = data(server);
 		hourlyLoans(server, data);
 		hourlyStocks(server, data);
+		BankProducts.hourly(server, data);
 		if (MarketEngine.data(server).totalHours % MarketEngine.HOURS_PER_DAY == 0) {
 			payDividends(server, data);
 		}

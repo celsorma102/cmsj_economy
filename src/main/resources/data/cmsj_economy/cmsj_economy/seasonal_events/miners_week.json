@@ -1,0 +1,17 @@
+{
+  "title": {
+    "pt": "Semana do Minerador",
+    "en": "Miners' Week"
+  },
+  "description": {
+    "pt": "As guildas pagam mais por minérios.",
+    "en": "The guilds pay more for ores."
+  },
+  "period_days": 28,
+  "start_day": 4,
+  "duration_days": 2,
+  "sell_multiplier": 1.2,
+  "categories": [
+    "ores"
+  ]
+}

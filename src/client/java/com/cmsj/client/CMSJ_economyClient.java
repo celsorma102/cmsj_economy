@@ -36,6 +36,10 @@ public class CMSJ_economyClient implements ClientModInitializer {
 			}
 		});
 
+		net.fabricmc.fabric.api.client.rendering.v1.ClientTooltipComponentCallback.EVENT.register(component ->
+				component instanceof com.cmsj.client.market.PriceChartTooltip chart
+						? new com.cmsj.client.market.PriceChartTooltip.Client(chart) : null);
+
 		HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, CMSJ_economy.id("contracts"),
 				ContractHudOverlay::extract);
 		ClientPlayNetworking.registerGlobalReceiver(com.cmsj.data.SettingsSync.TYPE, (payload, context) -> payload.apply());

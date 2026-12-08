@@ -5,6 +5,7 @@ Tudo abaixo é relido com `/reload`, sem reiniciar o servidor. Para conferir o r
 - `/economia catalogo`: quantos itens o mercado tem.
 - `/economia item <id>`: categoria, preço base e ágio de um item.
 - `/economia config`: o que o `settings.json` mudou em relação ao padrão.
+- `/economia eventos`: os eventos sazonais carregados e quando cada um acontece.
 
 Erros (item inexistente, JSON inválido) aparecem no log do servidor e não derrubam o resto.
 
@@ -80,10 +81,56 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | shops | `ranking_prizes` | [50000, 25000, 10000] | Prêmios do 1º, 2º, 3º... (pode ter mais ou menos) |
 | news | `edition_price` / `ad_price` / `ad_hours` | 200 / 2000 / 24 | Jornal e classificados |
 | news | `fake_rumor_chance` | 0.3 | Chance de boato falso num dia calmo |
+| fixed_income | `terms` | 1d 1%, 3d 3,5%, 7d 9% | Prazos da renda fixa: `[{ "days": 7, "rate": 0.09 }]` (até 3; `rate` é o rendimento total no prazo) |
+| fixed_income | `min_amount` / `max_active` | 1000 / 3 | Valor mínimo e aplicações ao mesmo tempo |
+| insurance | `death_loss` | 0.3 | Fração perdida ao morrer na parte do bolso coberta pelo seguro |
+| insurance | `plans` | $500 por $3/dia, $5.000 por $20/dia | Planos: `[{ "coverage": 50000, "daily_price": 300 }]` (até 3) |
+| licenses | `price` / `days` | 5000 / 7 | Preço e duração de uma licença |
+| licenses | `sell_bonus` / `max_active` | 0.1 / 2 | Bônus na venda da categoria e licenças ao mesmo tempo |
 
-Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor.
+Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor. Listas como `terms`,
+`plans` e `ranking_prizes` são trocadas inteiras: traga a lista completa que quiser.
 
-## 3. Tags
+## 3. Eventos sazonais
+
+Arquivos em `data/<namespace>/cmsj_economy/seasonal_events/*.json`. São eventos com data marcada num
+calendário que se repete a cada `period_days` dias de jogo. O mod traz três, num "ano" de 28 dias
+(primavera, verão, outono e inverno com 7 dias cada). Os dias abaixo são os do relógio do mercado:
+
+| Arquivo | Quando | Efeito |
+|---|---|---|
+| `miners_week` | dias 5–6, 33–34... | Minérios vendem por +20% |
+| `harvest_fair` | dias 16–18, 44–46... (outono) | Agricultura e comida vendem por +25% |
+| `black_friday` | dias 26, 54... | Tudo 20% mais barato na compra |
+
+```json
+{
+  "title": { "pt": "Feira da Colheita", "en": "Harvest Fair" },
+  "description": { "pt": "Cultivos e comida valem mais.", "en": "Crops and food sell for more." },
+  "period_days": 28,
+  "start_day": 15,
+  "duration_days": 3,
+  "buy_multiplier": 1.0,
+  "sell_multiplier": 1.25,
+  "categories": ["farming", "food"],
+  "items": ["minecraft:pumpkin", "#minecraft:logs"]
+}
+```
+
+| Campo | O que faz |
+|---|---|
+| `title`, `description` | Texto simples ou `{ "pt": ..., "en": ... }`. Aparecem no chat e no letreiro do mercado. |
+| `period_days` | O evento se repete a cada tantos dias (padrão 28). |
+| `start_day` | Dia do ciclo em que começa, contando do 0: `start_day` 0 é o "Dia 1" do relógio do mercado. |
+| `duration_days` | Quantos dias dura (menor que `period_days`). |
+| `buy_multiplier` / `sell_multiplier` | Multiplicam o preço de compra e o de venda (entre 0.1 e 10). |
+| `categories`, `items` | O que o evento afeta: categorias, ids e `#tags`. Sem nenhum dos dois, afeta tudo. |
+| `enabled` | `false` desliga o evento. Para desligar um do mod, crie um arquivo no mesmo caminho só com `{ "enabled": false }`. |
+
+Descontos nunca deixam o preço de compra ficar abaixo do de venda, então não dá para lucrar comprando
+e revendendo na hora.
+
+## 4. Tags
 
 | Tag | Tipo | Padrão | O que faz |
 |---|---|---|---|

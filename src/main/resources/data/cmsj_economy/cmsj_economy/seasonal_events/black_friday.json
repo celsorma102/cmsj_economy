@@ -1,0 +1,14 @@
+{
+  "title": {
+    "pt": "Black Friday",
+    "en": "Black Friday"
+  },
+  "description": {
+    "pt": "Tudo no mercado com 20% de desconto na compra.",
+    "en": "Everything at the market is 20% off."
+  },
+  "period_days": 28,
+  "start_day": 25,
+  "duration_days": 1,
+  "buy_multiplier": 0.8
+}

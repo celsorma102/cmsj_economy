@@ -59,6 +59,9 @@ Receita do Caixa
 - **Ofertas especiais e leilões.** Itens encantados (alguns lendários) e leilões contra rivais com lance secreto.
 - **Ordens de compra.** O mercado compra um item sozinho quando ele chega ou quando o preço cai até o valor
   que você pediu.
+- **Gráfico no tooltip.** Passe o mouse num item para ver o preço das últimas 48 horas.
+- **Eventos sazonais.** Datas fixas no calendário do jogo, como a Semana do Minerador, a Feira da Colheita
+  no outono e a Black Friday. Os datapacks podem criar os seus.
 
 ## Contratos e reputação
 
@@ -86,12 +89,19 @@ recompensas, por exemplo:
 
 Depois do nível 50 vem o **prestígio**, com bônus a cada nível.
 
+**Licenças.** Na aba Carreira, compre a licença de uma categoria (minérios, comida, combate...) para vender
+os itens dela por +10% no mercado durante 7 dias. Dá para ter duas ao mesmo tempo.
+
 ## Banco, empréstimos e ações
 
 - **Conta corrente.** O dinheiro guardado não se perde quando você morre. Os dividendos e o faturamento das
   lojas caem direto nela.
 - **Empréstimos** com juros compostos por hora. O limite depende da reputação. Se a dívida vencer, o banco
   cobra da conta, os juros sobem e você perde reputação.
+- **Renda fixa.** Aplique da conta por 1, 3 ou 7 dias e receba um rendimento garantido no vencimento. Não
+  dá para sacar antes.
+- **Seguro de vida.** Paga-se uma diária e, ao morrer, a perda do bolso cai de 90% para 30% até o valor
+  coberto pelo plano.
 - **Bolsa de valores.** Empresas fictícias ligadas aos setores do mercado. O preço das ações acompanha o setor
   e os eventos. Muitas pagam **dividendos diários**, calculados num "mês" curto de 7 dias de jogo.
 
@@ -147,11 +157,13 @@ A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no m
 | `/economia catalogo` | op | Mostra quantos itens o mercado tem |
 | `/economia item <id>` | op | Mostra categoria, preço base e ágio de um item |
 | `/economia config` | op | Mostra o que o `settings.json` mudou em relação ao padrão |
+| `/economia eventos` | op | Lista os eventos sazonais e quando cada um acontece |
 
 ## Personalização por datapack
 
 Quase tudo pode ser ajustado por datapack, sem recompilar. Os dados são relidos com `/reload`.
 
+- **Eventos sazonais:** crie eventos com data marcada que mudam preços de compra ou venda.
 - **Catálogo do mercado:** adicione itens (inclusive de outros mods, por id ou por tag), mude preços e remova
   itens.
 - **`settings.json`:**
@@ -160,7 +172,8 @@ Quase tudo pode ser ajustado por datapack, sem recompilar. Os dados são relidos
   - chance de eventos e limites de preço;
   - tamanho do quadro de contratos;
   - prêmios do ranking;
-  - preços do jornal e outros valores.
+  - preços do jornal;
+  - prazos e taxas da renda fixa, planos de seguro e licenças.
 
   Cada datapack traz só o que quer mudar.
 - **Tags:**

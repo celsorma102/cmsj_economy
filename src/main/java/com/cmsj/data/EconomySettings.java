@@ -90,14 +90,63 @@ public final class EconomySettings {
 		).apply(i, News::new));
 	}
 
-	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news) {
-		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT);
+	/** Um prazo da renda fixa: {@code rate} é o rendimento total no prazo (0.09 = 9%). */
+	public record Term(int days, double rate) {
+		static final Codec<Term> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.intRange(1, 365).fieldOf("days").forGetter(Term::days),
+				Codec.doubleRange(0, 10).fieldOf("rate").forGetter(Term::rate)
+		).apply(i, Term::new));
+	}
+
+	public record FixedIncome(List<Term> terms, long minAmount, int maxActive) {
+		static final FixedIncome DEFAULT = new FixedIncome(
+				List.of(new Term(1, 0.01), new Term(3, 0.035), new Term(7, 0.09)), 1000, 3);
+		static final Codec<FixedIncome> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Term.CODEC.listOf(0, 3).optionalFieldOf("terms", DEFAULT.terms).forGetter(FixedIncome::terms),
+				Codec.LONG.optionalFieldOf("min_amount", DEFAULT.minAmount).forGetter(FixedIncome::minAmount),
+				Codec.intRange(0, 10).optionalFieldOf("max_active", DEFAULT.maxActive).forGetter(FixedIncome::maxActive)
+		).apply(i, FixedIncome::new));
+	}
+
+	/** Plano de seguro: cobre até {@code coverage} centavos do bolso por {@code dailyPrice} a cada dia. */
+	public record Plan(long coverage, long dailyPrice) {
+		static final Codec<Plan> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.fieldOf("coverage").forGetter(Plan::coverage),
+				Codec.LONG.fieldOf("daily_price").forGetter(Plan::dailyPrice)
+		).apply(i, Plan::new));
+	}
+
+	public record Insurance(double deathLoss, List<Plan> plans) {
+		static final Insurance DEFAULT = new Insurance(0.30, List.of(new Plan(50000, 300), new Plan(500000, 2000)));
+		static final Codec<Insurance> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.doubleRange(0, 1).optionalFieldOf("death_loss", DEFAULT.deathLoss).forGetter(Insurance::deathLoss),
+				Plan.CODEC.listOf(0, 3).optionalFieldOf("plans", DEFAULT.plans).forGetter(Insurance::plans)
+		).apply(i, Insurance::new));
+	}
+
+	public record Licenses(long price, int days, double sellBonus, int maxActive) {
+		static final Licenses DEFAULT = new Licenses(5000, 7, 0.10, 2);
+		static final Codec<Licenses> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("price", DEFAULT.price).forGetter(Licenses::price),
+				Codec.intRange(1, 365).optionalFieldOf("days", DEFAULT.days).forGetter(Licenses::days),
+				Codec.doubleRange(0, 1).optionalFieldOf("sell_bonus", DEFAULT.sellBonus).forGetter(Licenses::sellBonus),
+				Codec.intRange(0, 9).optionalFieldOf("max_active", DEFAULT.maxActive).forGetter(Licenses::maxActive)
+		).apply(i, Licenses::new));
+	}
+
+	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news,
+			FixedIncome fixedIncome, Insurance insurance, Licenses licenses) {
+		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT,
+				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT);
 		public static final Codec<Values> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Bank.CODEC.optionalFieldOf("bank", Bank.DEFAULT).forGetter(Values::bank),
 				Market.CODEC.optionalFieldOf("market", Market.DEFAULT).forGetter(Values::market),
 				Contracts.CODEC.optionalFieldOf("contracts", Contracts.DEFAULT).forGetter(Values::contracts),
 				Shops.CODEC.optionalFieldOf("shops", Shops.DEFAULT).forGetter(Values::shops),
-				News.CODEC.optionalFieldOf("news", News.DEFAULT).forGetter(Values::news)
+				News.CODEC.optionalFieldOf("news", News.DEFAULT).forGetter(Values::news),
+				FixedIncome.CODEC.optionalFieldOf("fixed_income", FixedIncome.DEFAULT).forGetter(Values::fixedIncome),
+				Insurance.CODEC.optionalFieldOf("insurance", Insurance.DEFAULT).forGetter(Values::insurance),
+				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses)
 		).apply(i, Values::new));
 	}
 
@@ -133,6 +182,18 @@ public final class EconomySettings {
 
 	public static News news() {
 		return current.news;
+	}
+
+	public static FixedIncome fixedIncome() {
+		return current.fixedIncome;
+	}
+
+	public static Insurance insurance() {
+		return current.insurance;
+	}
+
+	public static Licenses licenses() {
+		return current.licenses;
 	}
 
 	/** Lê e mescla todas as cópias do arquivo, de baixo para cima na lista de datapacks. */

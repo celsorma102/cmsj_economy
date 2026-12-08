@@ -242,6 +242,7 @@ public final class MarketEngine {
 	private static void newDay(MinecraftServer server, MarketData data, boolean notify) {
 		// O jornal fecha a edição com os números de ontem, começa o evento anunciado e sorteia o próximo boato.
 		com.cmsj.news.NewsEngine.newDay(server, data, notify);
+		announceSeasonal(server, data, notify);
 		for (MarketData.ItemState state : data.items.values()) {
 			state.boughtToday = 0;
 			state.soldToday = 0;
@@ -252,6 +253,24 @@ public final class MarketEngine {
 		for (int i = 0; i < 2; i++) {
 			if (data.offers.size() < MAX_OFFERS && RANDOM.nextDouble() < OFFER_CHANCE) {
 				spawnOffer(server, data, notify);
+			}
+		}
+	}
+
+	/** Avisa no chat quando um evento sazonal começa ou termina. */
+	private static void announceSeasonal(MinecraftServer server, MarketData data, boolean notify) {
+		if (!notify) {
+			return;
+		}
+		for (com.cmsj.data.SeasonalEvents.Def def : com.cmsj.data.SeasonalEvents.all()) {
+			if (def.startsAt(data.totalHours)) {
+				int days = def.durationDays();
+				broadcast(server, () -> Component.literal(Lang.t("[Mercado] Começou: ", "[Market] Starting: ")).withStyle(ChatFormatting.GOLD)
+						.append(Component.literal(def.title()).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
+						.append(Component.literal(" (" + days + Lang.t(" dia(s)) ", " day(s)) ") + def.description()).withStyle(ChatFormatting.GRAY)));
+			} else if (def.endsAt(data.totalHours)) {
+				broadcast(server, () -> Component.literal(Lang.t("[Mercado] Terminou: ", "[Market] Ended: ")).withStyle(ChatFormatting.GRAY)
+						.append(Component.literal(def.title()).withStyle(ChatFormatting.WHITE)));
 			}
 		}
 	}
@@ -417,14 +436,23 @@ public final class MarketEngine {
 	/** Preço de compra para o jogador: ágio de progressão com o desconto da carreira e desconto de reputação. */
 	public static double buyPriceFor(ServerPlayer player, MarketData data, MarketCatalog.Entry entry) {
 		MinecraftServer server = player.level().getServer();
-		return midPrice(data, entry) * (1.0 + entry.category().spread / 2.0)
+		double price = midPrice(data, entry) * (1.0 + entry.category().spread / 2.0)
 				* CareerEngine.premiumFor(server, player.getUUID(), entry)
-				* (1.0 - ContractEngine.discount(server, player.getUUID()));
+				* (1.0 - ContractEngine.discount(server, player.getUUID()))
+				* com.cmsj.data.SeasonalEvents.buyMultiplier(data.totalHours, entry);
+		// Descontos somados (evento, reputação) nunca deixam comprar abaixo do que o item rende na venda.
+		return Math.max(price, sellPriceFor(player, data, entry) * MIN_BUY_OVER_SELL);
 	}
 
-	/** Preço de venda para o jogador, com o bônus da carreira. */
+	/** Compra mínima em relação à venda do mesmo jogador, para não dar lucro comprando e revendendo. */
+	private static final double MIN_BUY_OVER_SELL = 1.05;
+
+	/** Preço de venda para o jogador: bônus da carreira, da licença da categoria e dos eventos sazonais. */
 	public static double sellPriceFor(ServerPlayer player, MarketData data, MarketCatalog.Entry entry) {
-		return sellPrice(data, entry) * (1.0 + CareerEngine.sellBonus(player.level().getServer(), player.getUUID()));
+		MinecraftServer server = player.level().getServer();
+		return sellPrice(data, entry) * (1.0 + CareerEngine.sellBonus(server, player.getUUID())
+				+ com.cmsj.bank.BankProducts.licenseBonus(server, player.getUUID(), entry.category()))
+				* com.cmsj.data.SeasonalEvents.sellMultiplier(data.totalHours, entry);
 	}
 
 	/** Registra uma venda feita fora do mercado (lojas dos jogadores): pressiona o preço e conta no dia. */
