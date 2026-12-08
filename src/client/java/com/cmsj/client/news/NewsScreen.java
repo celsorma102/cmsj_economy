@@ -43,6 +43,9 @@ public class NewsScreen extends Screen {
 	private NewsPayloads.View view;
 	private final ShopUi ui;
 	private int page;
+	/** Primeira linha visível da vitrine e a área dela (para a roda do mouse). */
+	private int showcaseScroll;
+	private int[] showcaseArea;
 	private int adShop;
 	private boolean pending;
 	private int left;
@@ -114,6 +117,9 @@ public class NewsScreen extends Screen {
 		}
 
 		// Rodapé: páginas e mensagem.
+		if (page != 1) {
+			showcaseArea = null;
+		}
 		int fy = top + H - 14;
 		paperButton(g, mx, my, left + 8, fy, 14, 11, "◀", page > 0, EDGE, () -> page = 0);
 		String pageText = Lang.t("Página ", "Page ") + (page + 1) + "/2";
@@ -245,17 +251,36 @@ public class NewsScreen extends Screen {
 		if (!view.paid()) {
 			paywall(g, mx, my, c1, y, colW, y1 - y);
 		} else {
-			if (view.rare().isEmpty() && view.auctions().isEmpty() && view.offers().isEmpty()) {
-				g.text(font, Lang.t("Nada raro hoje.", "Nothing rare today."), c1, y, INK_SOFT, false);
+			record Row(NewsPayloads.Listing listing, String tag, int color) {
 			}
+			List<Row> rows = new java.util.ArrayList<>();
 			for (NewsPayloads.Listing l : view.rare()) {
-				y = listing(g, mx, my, c1, y, colW, l, Lang.t("à venda", "for sale"), INK);
+				rows.add(new Row(l, Lang.t("à venda", "for sale"), INK));
 			}
 			for (NewsPayloads.Listing l : view.auctions()) {
-				y = listing(g, mx, my, c1, y, colW, l, Lang.t("leilão • ", "auction • ") + l.hoursLeft() + "h", RED);
+				rows.add(new Row(l, Lang.t("leilão • ", "auction • ") + l.hoursLeft() + "h", RED));
 			}
 			for (NewsPayloads.Listing l : view.offers()) {
-				y = listing(g, mx, my, c1, y, colW, l, Lang.t("oferta • ", "offer • ") + l.hoursLeft() + "h", GOLD);
+				rows.add(new Row(l, Lang.t("oferta • ", "offer • ") + l.hoursLeft() + "h", GOLD));
+			}
+			if (rows.isEmpty()) {
+				g.text(font, Lang.t("Nada raro hoje.", "Nothing rare today."), c1, y, INK_SOFT, false);
+			}
+			// Cabem só algumas linhas: o resto rola com a roda do mouse sobre a coluna.
+			int visible = Math.max(1, (y1 - y) / 20);
+			showcaseScroll = Math.clamp(showcaseScroll, 0, Math.max(0, rows.size() - visible));
+			showcaseArea = new int[]{c1, y0, colW, y1 - y0};
+			for (int i = showcaseScroll; i < rows.size() && i < showcaseScroll + visible; i++) {
+				Row r = rows.get(i);
+				y = listing(g, mx, my, c1, y, colW - 4, r.listing(), r.tag(), r.color());
+			}
+			if (rows.size() > visible) {
+				int trackY = y0 + 13;
+				int trackH = visible * 20 - 2;
+				int thumbH = Math.max(8, trackH * visible / rows.size());
+				int thumbY = trackY + (trackH - thumbH) * showcaseScroll / Math.max(1, rows.size() - visible);
+				g.fill(c1 + colW - 2, trackY, c1 + colW, trackY + trackH, PAPER_DARK);
+				g.fill(c1 + colW - 2, thumbY, c1 + colW, thumbY + thumbH, INK_FAINT);
 			}
 		}
 
@@ -296,15 +321,19 @@ public class NewsScreen extends Screen {
 		} else {
 			adShop = Math.floorMod(adShop, mine.size());
 			NewsPayloads.MyShop shop = mine.get(adShop);
-			String label = Lang.t("Loja ", "Shop ") + shop.index() + (shop.adHoursLeft() > 0 ? " ★" + shop.adHoursLeft() + "h" : "");
-			paperButton(g, mx, my, c2, ay, colW / 2 - 2, 12, label, mine.size() > 1, EDGE,
+			String label = Lang.t("Loja ", "Shop ") + shop.index() + (shop.adHoursLeft() > 0 ? " ★" : "");
+			int sw = font.width(Lang.t("Loja 9 ★", "Shop 9 ★")) + 8;
+			paperButton(g, mx, my, c2, ay, sw, 12, label, mine.size() > 1, EDGE,
 					() -> adShop = (adShop + 1) % mine.size());
-			paperButton(g, mx, my, c2 + colW / 2, ay, colW - colW / 2, 12,
+			paperButton(g, mx, my, c2 + sw + 2, ay, colW - sw - 2, 12,
 					Lang.t("Anunciar ", "Advertise ") + Economy.format(view.adPrice()), !pending, GOLD, () -> {
 						pending = true;
 						ClientPlayNetworking.send(new NewsPayloads.Action(NewsPayloads.OP_BUY_AD, shop.id()));
 					});
-			com.cmsj.client.ScrollText.draw(g, font, Lang.t("24h de destaque e +1 cliente/h", "24h featured, +1 customer/h"), colW, c2, ay + 15, INK_FAINT, false);
+			String hint = shop.adHoursLeft() > 0
+					? Lang.t("Anúncio ativo: mais " + shop.adHoursLeft() + "h", "Ad running: " + shop.adHoursLeft() + "h left")
+					: Lang.t("24h de destaque e +1 cliente/h", "24h featured, +1 customer/h");
+			com.cmsj.client.ScrollText.draw(g, font, hint, colW, c2, ay + 15, shop.adHoursLeft() > 0 ? GOLD : INK_FAINT, false);
 		}
 
 		// Social (grátis).
@@ -356,12 +385,22 @@ public class NewsScreen extends Screen {
 		boolean hover = enabled && ShopUi.inside(mx, my, x, y, w, h);
 		if (enabled) {
 			g.fill(x, y, x + w, y + h, hover ? ShopUi.shade(accent, 1.25) | 0xFF000000 : accent);
-			centered(g, label, x + w / 2, y + (h - 8) / 2 + 1, PAPER);
+			buttonLabel(g, label, x, y, w, h, PAPER);
 			ui.area(x, y, w, h, action);
 		} else {
 			g.fill(x, y, x + w, y + h, INK_FAINT);
 			g.fill(x + 1, y + 1, x + w - 1, y + h - 1, PAPER_DARK);
-			centered(g, label, x + w / 2, y + (h - 8) / 2 + 1, INK_FAINT);
+			buttonLabel(g, label, x, y, w, h, INK_FAINT);
+		}
+	}
+
+	/** Texto do botão centralizado; se não couber, desliza dentro do botão. */
+	private void buttonLabel(GuiGraphicsExtractor g, String label, int x, int y, int w, int h, int color) {
+		int ty = y + (h - 8) / 2 + 1;
+		if (font.width(label) <= w - 4) {
+			centered(g, label, x + w / 2, ty, color);
+		} else {
+			com.cmsj.client.ScrollText.draw(g, font, label, w - 4, x + 2, ty, color, false);
 		}
 	}
 
@@ -456,6 +495,11 @@ public class NewsScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+		int[] a = showcaseArea;
+		if (page == 1 && a != null && ShopUi.inside(mx, my, a[0], a[1], a[2], a[3])) {
+			showcaseScroll += sy < 0 ? 1 : -1;
+			return true;
+		}
 		page = sy < 0 ? 1 : 0;
 		return true;
 	}
