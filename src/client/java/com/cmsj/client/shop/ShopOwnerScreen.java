@@ -100,7 +100,7 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		String dim = p.dimension().replace("minecraft:", "");
 		String where = p.pos().getX() + " " + p.pos().getY() + " " + p.pos().getZ()
 				+ (dim.equals("overworld") ? "" : " • " + dim) + " • " + p.index() + "/" + p.count();
-		g.text(font, font.plainSubstrByWidth(where, w), x, y, C_DISABLED, false);
+		com.cmsj.client.ScrollText.draw(g, font, where, w, x, y, C_DISABLED, false);
 		y += 13;
 
 		// Números.
@@ -241,8 +241,7 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 				? Lang.t("Semana: ", "Week: ") + p.weekRank() + "º/" + p.weekCount() + " • +" + Economy.format(p.weekRevenue())
 				: Lang.t("Semana: sem vendas ainda", "Week: no sales yet");
 		String left = p.weekHoursLeft() / 24 + "d " + p.weekHoursLeft() % 24 + "h";
-		g.text(font, font.plainSubstrByWidth(rank, w - font.width(left) - 4), x, y,
-				p.weekRank() >= 1 && p.weekRank() <= 3 ? C_GOLD : C_TEXT, false);
+		com.cmsj.client.ScrollText.draw(g, font, rank, w - font.width(left) - 4, x, y, p.weekRank() >= 1 && p.weekRank() <= 3 ? C_GOLD : C_TEXT, false);
 		g.text(font, left, x + w - font.width(left), y, C_DISABLED, false);
 		if (inside(mx, my, x, y - 1, w, 10)) {
 			List<Component> lines = new ArrayList<>();
@@ -269,8 +268,8 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 
 	private void tile(GuiGraphicsExtractor g, int x, int y, int w, String label, String value) {
 		g.fill(x, y, x + w, y + 20, C_PANEL_2);
-		g.text(font, font.plainSubstrByWidth(label, w - 4), x + 3, y + 2, C_DISABLED, false);
-		g.text(font, font.plainSubstrByWidth(value, w - 4), x + 3, y + 11, C_GOLD, false);
+		com.cmsj.client.ScrollText.draw(g, font, label, w - 4, x + 3, y + 2, C_DISABLED, false);
+		com.cmsj.client.ScrollText.draw(g, font, value, w - 4, x + 3, y + 11, C_GOLD, false);
 	}
 
 	private void send(int op, int value) {

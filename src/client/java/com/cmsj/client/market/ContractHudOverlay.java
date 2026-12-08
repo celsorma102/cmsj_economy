@@ -67,7 +67,7 @@ public final class ContractHudOverlay {
 			g.text(font, hours, x + WIDTH - 4 - font.width(hours), ry, hoursColor, true);
 
 			String detail = ready ? progress + Lang.tr("  ✔ pronto para entregar") : progress + "  (+" + owned + Lang.tr(" no inventário)");
-			g.text(font, font.plainSubstrByWidth(detail, WIDTH - 22), x + 19, ry + 9, ready ? 0xFF4CD07D : 0xFF8B95A5, true);
+			com.cmsj.client.ScrollText.draw(g, font, detail, WIDTH - 22, x + 19, ry + 9, ready ? 0xFF4CD07D : 0xFF8B95A5, true);
 		}
 		if (rows.size() > MAX_ROWS) {
 			g.text(font, "+" + (rows.size() - MAX_ROWS) + Lang.tr(" contratos"), x + 2, y + 11 + shown * ROW_H, 0xFF8B95A5, true);

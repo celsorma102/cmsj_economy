@@ -125,7 +125,7 @@ public class NewsScreen extends Screen {
 				: view.message();
 		int color = view.kind() == 1 ? GREEN : view.kind() == 2 ? RED : INK_SOFT;
 		int fx = left + 52 + font.width(pageText);
-		g.text(font, font.plainSubstrByWidth(foot, left + W - 10 - fx), fx, fy + 2, color, false);
+		com.cmsj.client.ScrollText.draw(g, font, foot, left + W - 10 - fx, fx, fy + 2, color, false);
 	}
 
 	/** Página 1: manchete do boato, mercado de ontem e Bolsa. */
@@ -152,8 +152,7 @@ public class NewsScreen extends Screen {
 			String dir = event.isPriceUp() ? Lang.t("Preços devem SUBIR ▲", "Prices expected to RISE ▲")
 					: Lang.t("Preços devem CAIR ▼", "Prices expected to FALL ▼");
 			g.text(font, dir, x0, hy + 31, event.isPriceUp() ? GREEN : RED, false);
-			g.text(font, font.plainSubstrByWidth("— " + event.description(), w - font.width(dir) - 8),
-					x0 + font.width(dir) + 6, hy + 31, INK_SOFT, false);
+			com.cmsj.client.ScrollText.draw(g, font, "— " + event.description(), w - font.width(dir) - 8, x0 + font.width(dir) + 6, hy + 31, INK_SOFT, false);
 			if (ShopUi.inside(mx, my, x0, hy - 2, w, 42)) {
 				g.setComponentTooltipForNextFrame(font, List.of(
 						Component.literal(Lang.t("Como ler o boato", "Reading the rumor")).withColor(0xFFE8B23A),
@@ -221,10 +220,9 @@ public class NewsScreen extends Screen {
 		if (!view.watch().isEmpty()) {
 			g.text(font, Lang.t("Para observar", "One to watch"), c2, sy, INK_SOFT, false);
 			sy += 10;
-			g.text(font, font.plainSubstrByWidth(view.watch(), colW), c2, sy, INK, false);
+			com.cmsj.client.ScrollText.draw(g, font, view.watch(), colW, c2, sy, INK, false);
 			sy += 10;
-			g.text(font, font.plainSubstrByWidth(Lang.t("Analistas acham que está barata.", "Analysts think it's cheap."), colW),
-					c2, sy, INK_FAINT, false);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Analistas acham que está barata.", "Analysts think it's cheap."), colW, c2, sy, INK_FAINT, false);
 		}
 	}
 
@@ -275,9 +273,9 @@ public class NewsScreen extends Screen {
 			}
 			g.item(ad.stack(), c2, y);
 			String who = (ad.featured() ? "★ " : "") + Lang.t("Loja de ", "") + ad.owner() + Lang.t("", "'s shop");
-			g.text(font, font.plainSubstrByWidth(who, colW - 18), c2 + 18, y, ad.featured() ? GOLD : INK, false);
+			com.cmsj.client.ScrollText.draw(g, font, who, colW - 18, c2 + 18, y, ad.featured() ? GOLD : INK, false);
 			String line = Economy.format(ad.price()) + " • " + ad.pos().getX() + " " + ad.pos().getZ();
-			g.text(font, font.plainSubstrByWidth(line, colW - 18), c2 + 18, y + 9, INK_SOFT, false);
+			com.cmsj.client.ScrollText.draw(g, font, line, colW - 18, c2 + 18, y + 9, INK_SOFT, false);
 			if (ShopUi.inside(mx, my, c2, y, colW, 18)) {
 				g.setComponentTooltipForNextFrame(font, List.of(
 						ad.stack().getHoverName().copy().withColor(0xFFFFFFFF),
@@ -294,8 +292,7 @@ public class NewsScreen extends Screen {
 		g.fill(c2, ay - 3, c2 + colW, ay - 2, INK_FAINT);
 		List<NewsPayloads.MyShop> mine = view.myShops();
 		if (mine.isEmpty()) {
-			g.text(font, font.plainSubstrByWidth(Lang.t("Tenha uma loja para anunciar.", "Own a shop to advertise."), colW),
-					c2, ay + 4, INK_FAINT, false);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Tenha uma loja para anunciar.", "Own a shop to advertise."), colW, c2, ay + 4, INK_FAINT, false);
 		} else {
 			adShop = Math.floorMod(adShop, mine.size());
 			NewsPayloads.MyShop shop = mine.get(adShop);
@@ -307,8 +304,7 @@ public class NewsScreen extends Screen {
 						pending = true;
 						ClientPlayNetworking.send(new NewsPayloads.Action(NewsPayloads.OP_BUY_AD, shop.id()));
 					});
-			g.text(font, font.plainSubstrByWidth(Lang.t("24h de destaque e +1 cliente/h", "24h featured, +1 customer/h"), colW),
-					c2, ay + 15, INK_FAINT, false);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("24h de destaque e +1 cliente/h", "24h featured, +1 customer/h"), colW, c2, ay + 15, INK_FAINT, false);
 		}
 
 		// Social (grátis).
@@ -316,7 +312,7 @@ public class NewsScreen extends Screen {
 		g.text(font, Lang.t("Lojistas da semana", "Shopkeepers of the week"), c3, y, INK_SOFT, false);
 		y += 10;
 		if (view.ranking().isEmpty()) {
-			g.text(font, font.plainSubstrByWidth(Lang.t("Ninguém vendeu ainda.", "No sales yet."), colW), c3, y, INK_FAINT, false);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Ninguém vendeu ainda.", "No sales yet."), colW, c3, y, INK_FAINT, false);
 			y += 10;
 		}
 		for (int i = 0; i < view.ranking().size(); i++) {
@@ -399,16 +395,16 @@ public class NewsScreen extends Screen {
 
 	private void pair(GuiGraphicsExtractor g, int x, int y, int w, String label, String value, int valueColor) {
 		int vw = font.width(value);
-		g.text(font, font.plainSubstrByWidth(label, w - vw - 4), x, y, INK, false);
+		com.cmsj.client.ScrollText.draw(g, font, label, w - vw - 4, x, y, INK, false);
 		g.text(font, value, x + w - vw, y, valueColor, false);
 	}
 
 	private int listing(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, NewsPayloads.Listing l, String tag, int tagColor) {
 		g.item(l.stack(), x, y);
-		g.text(font, font.plainSubstrByWidth(l.stack().getHoverName().getString(), w - 18), x + 18, y, INK, false);
+		com.cmsj.client.ScrollText.draw(g, font, l.stack().getHoverName().getString(), w - 18, x + 18, y, INK, false);
 		String line = Economy.format(l.price()) + " • ";
 		g.text(font, line, x + 18, y + 9, INK_SOFT, false);
-		g.text(font, font.plainSubstrByWidth(tag, w - 18 - font.width(line)), x + 18 + font.width(line), y + 9, tagColor, false);
+		com.cmsj.client.ScrollText.draw(g, font, tag, w - 18 - font.width(line), x + 18 + font.width(line), y + 9, tagColor, false);
 		if (ShopUi.inside(mx, my, x, y, 16, 16)) {
 			g.setTooltipForNextFrame(font, l.stack(), mx, my);
 		}

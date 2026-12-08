@@ -515,7 +515,7 @@ public class MarketScreen extends Screen {
 			g.fill(x + 2, y, x + 4, y + ROW_H, C_GOLD);
 		}
 		g.item(icon, x + 6, y);
-		g.text(font, font.plainSubstrByWidth(label, SIDEBAR_W - 25 - 7), x + 25, y + 4, active ? C_TEXT : C_MUTED, false);
+		com.cmsj.client.ScrollText.draw(g, font, label, SIDEBAR_W - 25 - 7, x + 25, y + 4, active ? C_TEXT : C_MUTED, false);
 
 		// Seta de evento: mostra se alguma notícia está mexendo nessa categoria.
 		if (c != null) {
@@ -656,7 +656,7 @@ public class MarketScreen extends Screen {
 
 		// Cabeçalho do item.
 		g.item(stack, px, y0 + 5);
-		g.text(font, font.plainSubstrByWidth(name(row), w - 22), px + 21, y0 + 5, C_TEXT, false);
+		com.cmsj.client.ScrollText.draw(g, font, name(row), w - 22, px + 21, y0 + 5, C_TEXT, false);
 		g.text(font, MarketCategory.byOrdinal(row.category()).label(), px + 21, y0 + 15, C_MUTED, false);
 		if (mx >= px && mx < px + 16 && my >= y0 + 5 && my < y0 + 21) {
 			g.setTooltipForNextFrame(font, stack, mx, my);
@@ -681,7 +681,7 @@ public class MarketScreen extends Screen {
 				: mode == Mode.BUY && !row.forSale()
 				? new Insight(Lang.tr("Fora da vitrine: pode voltar mais tarde"), C_RED)
 				: insight(row);
-		g.text(font, font.plainSubstrByWidth(insight.text, w), px, iy, insight.color, false);
+		com.cmsj.client.ScrollText.draw(g, font, insight.text, w, px, iy, insight.color, false);
 		if (Math.abs(row.eventEffect() - 1.0) > 0.02) {
 			g.text(font, Lang.tr("Evento: ") + percent(row.eventEffect() - 1, true) + Lang.tr(" no preço"), px, iy + 10, C_PURPLE, false);
 		} else {
@@ -910,15 +910,14 @@ public class MarketScreen extends Screen {
 			g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, hover ? accent : C_BORDER);
 			g.fill(cx, cy, cx + cardW, cy + cardH, C_PANEL_2);
 			g.item(offer.stack(), cx + 5, cy + 5);
-			String title = font.plainSubstrByWidth(offer.stack().getHoverName().getString(), cardW - 30);
-			g.text(font, title, cx + 25, cy + 5, accent, false);
+			com.cmsj.client.ScrollText.draw(g, font, offer.stack().getHoverName().getString(), cardW - 30, cx + 25, cy + 5, accent, false);
 			g.text(font, offer.legendary() ? Lang.tr("✦ LENDÁRIA") : Lang.tr("✦ Encantada"), cx + 25, cy + 14, offer.legendary() ? C_GOLD : C_MUTED, false);
 
 			List<Component> enchants = enchantNames(offer.stack());
 			for (int e = 0; e < Math.min(3, enchants.size()); e++) {
 				String text = e == 2 && enchants.size() > 3 ? "+" + (enchants.size() - 2) + Lang.tr(" encantamentos")
-						: font.plainSubstrByWidth(enchants.get(e).getString(), cardW - 10);
-				g.text(font, text, cx + 5, cy + 25 + e * 9, C_TEXT, false);
+						: enchants.get(e).getString();
+				com.cmsj.client.ScrollText.draw(g, font, text, cardW - 10, cx + 5, cy + 25 + e * 9, C_TEXT, false);
 			}
 
 			String price = Economy.format(offer.price());
@@ -948,15 +947,14 @@ public class MarketScreen extends Screen {
 		g.fill(cx, cy, cx + cardW, cy + cardH, C_PANEL_2);
 		g.fill(cx, cy, cx + 2, cy + cardH, accent);
 		g.item(a.stack(), cx + 5, cy + 5);
-		String title = font.plainSubstrByWidth(a.stack().getHoverName().getString(), cardW - 30);
-		g.text(font, title, cx + 25, cy + 5, accent, false);
+		com.cmsj.client.ScrollText.draw(g, font, a.stack().getHoverName().getString(), cardW - 30, cx + 25, cy + 5, accent, false);
 		String timer = a.hoursLeft() + "h";
 		g.text(font, Lang.t("⚖ LEILÃO", "⚖ AUCTION"), cx + 25, cy + 14, accent, false);
 		g.text(font, timer, cx + cardW - 5 - font.width(timer), cy + 14, a.hoursLeft() <= 2 ? C_RED : C_MUTED, false);
 
 		List<Component> enchants = enchantNames(a.stack());
 		if (!enchants.isEmpty()) {
-			g.text(font, font.plainSubstrByWidth(enchants.getFirst().getString(), cardW - 10), cx + 5, cy + 25, C_TEXT, false);
+			com.cmsj.client.ScrollText.draw(g, font, enchants.getFirst().getString(), cardW - 10, cx + 5, cy + 25, C_TEXT, false);
 		}
 		String leader;
 		int leaderColor;
@@ -970,7 +968,7 @@ public class MarketScreen extends Screen {
 			leader = Lang.t("Lidera: ", "Leader: ") + a.leader();
 			leaderColor = a.rival() ? C_RED : C_TEXT;
 		}
-		g.text(font, font.plainSubstrByWidth(leader, cardW - 10), cx + 5, cy + 36, leaderColor, false);
+		com.cmsj.client.ScrollText.draw(g, font, leader, cardW - 10, cx + 5, cy + 36, leaderColor, false);
 		String bidLabel = a.leader().isEmpty() ? Lang.t("Mínimo ", "Minimum ") : Lang.t("Lance ", "Bid ");
 		g.text(font, bidLabel, cx + 5, cy + 50, C_MUTED, false);
 		g.text(font, Economy.format(a.bid()), cx + 5 + font.width(bidLabel), cy + 50, C_GOLD, false);
@@ -1094,7 +1092,7 @@ public class MarketScreen extends Screen {
 		String reward = Economy.format(c.reward());
 		int rewardW = font.width(reward);
 		String title = c.quantity() + "× " + stack.getHoverName().getString();
-		g.text(font, font.plainSubstrByWidth(title, w - 30 - rewardW), x + 23, y + 3, locked ? C_MUTED : C_TEXT, false);
+		com.cmsj.client.ScrollText.draw(g, font, title, w - 30 - rewardW, x + 23, y + 3, locked ? C_MUTED : C_TEXT, false);
 		g.text(font, reward, x + w - 4 - rewardW, y + 3, locked ? C_DISABLED : C_GOLD, false);
 
 		String stars = "★".repeat(c.tier()) + "☆".repeat(5 - c.tier());
@@ -1105,8 +1103,8 @@ public class MarketScreen extends Screen {
 			String need = ReputationLevel.requiredFor(c.tier()).label();
 			g.text(font, need, x + w - 4 - font.width(need), y + 13, C_RED, false);
 		} else {
-			String giver = font.plainSubstrByWidth(c.giver(), w - 23 - font.width(stars) - buttonW - 10);
-			g.text(font, giver, x + 27 + font.width(stars), y + 13, C_MUTED, false);
+			com.cmsj.client.ScrollText.draw(g, font, c.giver(), w - 23 - font.width(stars) - buttonW - 10,
+					x + 27 + font.width(stars), y + 13, C_MUTED, false);
 			miniButton(g, mx, my, x + w - 4 - buttonW, y + 12, buttonW, Lang.tr("Aceitar"), !pending && hasSlot, C_BLUE, () -> {
 				pending = true;
 				ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.ACCEPT_CONTRACT, "", 0, c.id()));
@@ -1147,7 +1145,7 @@ public class MarketScreen extends Screen {
 		String reward = Economy.format(c.reward());
 		int rewardW = font.width(reward);
 		String title = c.quantity() + "× " + stack.getHoverName().getString();
-		g.text(font, font.plainSubstrByWidth(title, w - 30 - rewardW), x + 23, y + 2, C_TEXT, false);
+		com.cmsj.client.ScrollText.draw(g, font, title, w - 30 - rewardW, x + 23, y + 2, C_TEXT, false);
 		g.text(font, reward, x + w - 4 - rewardW, y + 2, C_GOLD, false);
 
 		int owned = minecraft != null && minecraft.player != null
@@ -1165,7 +1163,7 @@ public class MarketScreen extends Screen {
 		g.fill(barX, y + 12, barX + delivered, y + 15, C_GREEN);
 
 		String progress = c.delivered() + "/" + c.quantity() + (owned > 0 ? "  (+" + owned + Lang.tr(" no inv.)") : "");
-		g.text(font, font.plainSubstrByWidth(progress, barW - 30), barX, y + 17, C_MUTED, false);
+		com.cmsj.client.ScrollText.draw(g, font, progress, barW - 30, barX, y + 17, C_MUTED, false);
 		String hours = c.hoursLeft() + "h";
 		g.text(font, hours, x + w - 4 - font.width(hours), y + 17, c.hoursLeft() <= 6 ? C_RED : C_MUTED, false);
 
@@ -1259,10 +1257,10 @@ public class MarketScreen extends Screen {
 				}
 				text.append(MarketCategory.byOrdinal(l.category()).label()).append(" (").append(hoursText(l.hoursLeft())).append(")");
 			}
-			g.text(font, font.plainSubstrByWidth(text.toString(), rw - 4), rx + 2, ty, C_GREEN, false);
+			com.cmsj.client.ScrollText.draw(g, font, text.toString(), rw - 4, rx + 2, ty, C_GREEN, false);
 		}
-		g.text(font, font.plainSubstrByWidth(Economy.format(settings.price()) + " / " + settings.days() + Lang.t(" dias • +", " days • +")
-				+ rate(settings.sellBonus()) + Lang.t(" na venda", " when selling"), rw - 4), rx + 2, ty + 11, C_MUTED, false);
+		com.cmsj.client.ScrollText.draw(g, font, Economy.format(settings.price()) + " / " + settings.days() + Lang.t(" dias • +", " days • +")
+				+ rate(settings.sellBonus()) + Lang.t(" na venda", " when selling"), rw - 4, rx + 2, ty + 11, C_MUTED, false);
 		g.text(font, Lang.t("O prazo só corre com você online.", "Only counts down while you're online."), rx + 2, ty + 22, C_DISABLED, false);
 	}
 
@@ -1344,8 +1342,7 @@ public class MarketScreen extends Screen {
 			String badge = String.valueOf(reward.level());
 			g.fill(x0 + 4, ry + 3, x0 + 20, ry + 14, unlocked ? 0xFF3A5A2E : C_BG);
 			g.centeredText(font, badge, x0 + 12, ry + 5, unlocked ? C_GREEN : C_MUTED);
-			g.text(font, font.plainSubstrByWidth(reward.title(), colW - 40), x0 + 25, ry + 5,
-					unlocked ? C_TEXT : next ? C_GOLD : C_MUTED, false);
+			com.cmsj.client.ScrollText.draw(g, font, reward.title(), colW - 40, x0 + 25, ry + 5, unlocked ? C_TEXT : next ? C_GOLD : C_MUTED, false);
 			if (unlocked) {
 				g.text(font, "✔", x0 + colW - 12, ry + 5, C_GREEN, false);
 			}
@@ -1401,8 +1398,7 @@ public class MarketScreen extends Screen {
 			g.fill(rx, gy, rx + rw, gy + 16, C_PANEL_2);
 			String xp = goal.done() ? "✔" : "+" + goal.xp() + " XP";
 			int xpW = font.width(xp);
-			g.text(font, font.plainSubstrByWidth(goal.description(), rw - 12 - xpW), rx + 4, gy + 2,
-					goal.done() ? C_GREEN : C_TEXT, false);
+			com.cmsj.client.ScrollText.draw(g, font, goal.description(), rw - 12 - xpW, rx + 4, gy + 2, goal.done() ? C_GREEN : C_TEXT, false);
 			g.text(font, xp, rx + rw - 4 - xpW, gy + 2, goal.done() ? C_GREEN : C_GOLD, false);
 			double gp = (double) goal.progress() / Math.max(1, goal.target());
 			g.fill(rx + 4, gy + 12, rx + rw - 4, gy + 14, C_PANEL);
@@ -1452,7 +1448,7 @@ public class MarketScreen extends Screen {
 				String hoursLeft = order.hoursLeft() + "h";
 				String text = order.quantity() + "× " + stack.getHoverName().getString() + " ≤ "
 						+ Economy.formatPrice(order.maxPrice());
-				g.text(font, font.plainSubstrByWidth(text, rw - 30 - font.width(hoursLeft)), rx + 4, oy + 3, C_TEXT, false);
+				com.cmsj.client.ScrollText.draw(g, font, text, rw - 30 - font.width(hoursLeft), rx + 4, oy + 3, C_TEXT, false);
 				g.text(font, hoursLeft, rx + rw - 18 - font.width(hoursLeft), oy + 3, C_MUTED, false);
 				miniButton(g, mx, my, rx + rw - 13, oy + 1, 11, "x", !pending, C_RED, () -> {
 					pending = true;
@@ -1559,7 +1555,7 @@ public class MarketScreen extends Screen {
 		g.text(font, label, x + 5, y + 3, C_MUTED, false);
 		String v = Economy.format(value);
 		g.text(font, v, x + w - 5 - font.width(v), y + 3, color, true);
-		g.text(font, font.plainSubstrByWidth(note, w - 10), x + 5, y + 13, noteColor, false);
+		com.cmsj.client.ScrollText.draw(g, font, note, w - 10, x + 5, y + 13, noteColor, false);
 	}
 
 	private void drawBank(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
@@ -1915,7 +1911,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			int priceX = x0 + STOCK_LIST_W - 50 - font.width(price);
 			g.text(font, pct, pctX, ry + 2, change >= 0 ? C_GREEN : C_RED, false);
 			g.text(font, price, priceX, ry + 2, C_GOLD, false);
-			g.text(font, font.plainSubstrByWidth(c.name(), priceX - (x0 + 44) - 4), x0 + 44, ry + 2, C_MUTED, false);
+			com.cmsj.client.ScrollText.draw(g, font, c.name(), priceX - (x0 + 44) - 4, x0 + 44, ry + 2, C_MUTED, false);
 			building.add(new Hotspot(x0, ry, STOCK_LIST_W - 4, STOCK_ROW_H - 1, () -> {
 				if (selectedCompany != c.id()) {
 					selectedCompany = c.id();
@@ -1943,7 +1939,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			drawPortfolio(g, px, y0, w);
 			return;
 		}
-		g.text(font, font.plainSubstrByWidth(c.name(), w), px, y0 + 5, C_TEXT, false);
+		com.cmsj.client.ScrollText.draw(g, font, c.name(), w, px, y0 + 5, C_TEXT, false);
 		g.text(font, c.ticker() + " • " + MarketCategory.byOrdinal(c.category()).label(), px, y0 + 15, C_MUTED, false);
 		String price = Economy.formatPrice(c.price());
 		g.text(font, price, px + w - font.width(price), y0 + 15, C_GOLD, true);
@@ -2115,7 +2111,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 
 		if (!status.isEmpty() && System.currentTimeMillis() - statusTime < 6000) {
 			int color = statusKind == 1 ? C_GREEN : C_RED;
-			g.text(font, font.plainSubstrByWidth(status, maxW), left + 12, textY, color, false);
+			com.cmsj.client.ScrollText.draw(g, font, status, maxW, left + 12, textY, color, false);
 			return;
 		}
 
@@ -2125,7 +2121,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if (slot < events.size()) {
 			MarketPayloads.EventRow event = events.get(slot);
 			String text = Lang.tr("NOTÍCIA » ") + event.title() + ": " + event.description() + " (" + event.hoursLeft() + Lang.tr("h)");
-			g.text(font, font.plainSubstrByWidth(text, maxW), left + 12, textY, event.priceUp() ? C_GREEN : C_RED, false);
+			com.cmsj.client.ScrollText.draw(g, font, text, maxW, left + 12, textY, event.priceUp() ? C_GREEN : C_RED, false);
 			return;
 		}
 
@@ -2147,8 +2143,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 		String up = Lang.tr("▲ Maior alta: ") + name(best) + " " + percent(change24(best), true);
 		String down = Lang.tr("▼ Maior queda: ") + name(worst) + " " + percent(change24(worst), true);
-		g.text(font, font.plainSubstrByWidth(up, maxW / 2 - 4), left + 12, textY, C_GREEN, false);
-		g.text(font, font.plainSubstrByWidth(down, maxW / 2 - 4), left + 12 + maxW / 2, textY, C_RED, false);
+		com.cmsj.client.ScrollText.draw(g, font, up, maxW / 2 - 4, left + 12, textY, C_GREEN, false);
+		com.cmsj.client.ScrollText.draw(g, font, down, maxW / 2 - 4, left + 12 + maxW / 2, textY, C_RED, false);
 	}
 
 	// ---------------------------------------------------------------- componentes

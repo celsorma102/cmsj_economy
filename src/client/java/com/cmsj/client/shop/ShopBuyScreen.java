@@ -169,7 +169,7 @@ public class ShopBuyScreen extends Screen {
 			int w = dw - 10;
 			int y = gy + 5;
 			g.item(row.stack(), x, y);
-			g.text(font, font.plainSubstrByWidth(row.stack().getHoverName().getString(), w - 20), x + 20, y, C_TEXT, false);
+			com.cmsj.client.ScrollText.draw(g, font, row.stack().getHoverName().getString(), w - 20, x + 20, y, C_TEXT, false);
 			g.text(font, row.available() + Lang.t(" no baú", " in chest"), x + 20, y + 9, C_MUTED, false);
 			y += 24;
 			ui.labelValue(g, x, y, w, Lang.t("Preço un.", "Unit price"), Economy.formatPrice(row.unit()), C_GOLD);
@@ -211,7 +211,7 @@ public class ShopBuyScreen extends Screen {
 				? Lang.t("Shift: de 10 em 10 • Os itens vão para o inventário", "Shift: steps of 10 • Items go to your inventory")
 				: view.message();
 		int color = view.kind() == 1 ? C_GREEN : view.kind() == 2 ? C_RED : C_DISABLED;
-		g.text(font, font.plainSubstrByWidth(foot, W - 16), left + 8, top + H - 13, color, false);
+		com.cmsj.client.ScrollText.draw(g, font, foot, W - 16, left + 8, top + H - 13, color, false);
 	}
 
 	private int step() {
