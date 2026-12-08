@@ -21,6 +21,53 @@ public final class ShopPayloads {
 		PayloadTypeRegistry.clientboundPlay().register(BuyView.TYPE, BuyView.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Command.TYPE, Command.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Buy.TYPE, Buy.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Candidate.TYPE, Candidate.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(Create.TYPE, Create.CODEC);
+	}
+
+	/**
+	 * Avisa o cliente, antes de abrir um baú comum, que ele pode virar loja: a tela do baú mostra o botão
+	 * "Transformar em loja". {@code used}/{@code max}: lojas que o jogador tem e o limite do nível.
+	 */
+	public record Candidate(BlockPos pos, int used, int max) implements CustomPacketPayload {
+		public static final Type<Candidate> TYPE = new Type<>(CMSJ_economy.id("shop_candidate"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Candidate> CODEC =
+				CustomPacketPayload.codec(Candidate::write, Candidate::read);
+
+		private void write(RegistryFriendlyByteBuf buf) {
+			buf.writeBlockPos(pos);
+			buf.writeVarInt(used);
+			buf.writeVarInt(max);
+		}
+
+		private static Candidate read(RegistryFriendlyByteBuf buf) {
+			return new Candidate(buf.readBlockPos(), buf.readVarInt(), buf.readVarInt());
+		}
+
+		@Override
+		public Type<Candidate> type() {
+			return TYPE;
+		}
+	}
+
+	/** Transformar o baú aberto (em {@code pos}) numa loja. */
+	public record Create(BlockPos pos) implements CustomPacketPayload {
+		public static final Type<Create> TYPE = new Type<>(CMSJ_economy.id("shop_create"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Create> CODEC =
+				CustomPacketPayload.codec(Create::write, Create::read);
+
+		private void write(RegistryFriendlyByteBuf buf) {
+			buf.writeBlockPos(pos);
+		}
+
+		private static Create read(RegistryFriendlyByteBuf buf) {
+			return new Create(buf.readBlockPos());
+		}
+
+		@Override
+		public Type<Create> type() {
+			return TYPE;
+		}
 	}
 
 	/** Preço que o cliente paga por um item do catálogo nessa loja, e os preços do mercado para comparar. */

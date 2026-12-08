@@ -73,6 +73,14 @@ public final class ShopGuard {
 			}
 			Found found = find(serverLevel, hit.getBlockPos());
 			if (found == null) {
+				// Baú comum que pode virar loja: a tela dele ganha o botão "Transformar em loja".
+				if (!(player.isSecondaryUseActive() && !held.isEmpty())
+						&& level.getBlockState(hit.getBlockPos()).is(com.cmsj.data.ModTags.SHOP_CONTAINERS)
+						&& CareerEngine.containerAt(level, hit.getBlockPos()) != null) {
+					int[] slots = CareerEngine.shopSlots(serverLevel.getServer(), serverPlayer.getUUID());
+					net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(serverPlayer,
+							new com.cmsj.network.ShopPayloads.Candidate(hit.getBlockPos().immutable(), slots[0], slots[1]));
+				}
 				return InteractionResult.PASS;
 			}
 			// Agachado com item na mão = colocar bloco ao lado, não abrir.

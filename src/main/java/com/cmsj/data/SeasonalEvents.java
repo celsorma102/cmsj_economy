@@ -33,7 +33,7 @@ import java.util.TreeMap;
  * {
  *   "title": { "pt": "Feira da Colheita", "en": "Harvest Fair" },   // ou só um texto
  *   "description": { "pt": "...", "en": "..." },
- *   "period_days": 28, "start_day": 15, "duration_days": 3,
+ *   "period_days": 7, "start_day": 3, "duration_days": 2,
  *   "buy_multiplier": 1.0, "sell_multiplier": 1.25,
  *   "categories": [ "farming", "food" ],        // opcional
  *   "items": [ "minecraft:pumpkin", "#minecraft:logs" ]   // opcional; sem categorias nem itens = tudo
@@ -44,6 +44,8 @@ import java.util.TreeMap;
 public final class SeasonalEvents extends SimplePreparableReloadListener<List<SeasonalEvents.Def>> {
 	public static final Identifier ID = CMSJ_economy.id("seasonal_events");
 	private static final String DIRECTORY = "cmsj_economy/seasonal_events";
+	/** Ciclo padrão: o mesmo "mês" de 7 dias dos dividendos. */
+	private static final int DEFAULT_PERIOD = 7;
 
 	public record Def(String id, String titlePt, String titleEn, String descPt, String descEn, int periodDays,
 			int startDay, int durationDays, double buyMultiplier, double sellMultiplier, Set<MarketCategory> categories,
@@ -168,7 +170,7 @@ public final class SeasonalEvents extends SimplePreparableReloadListener<List<Se
 	private static Def parse(String source, JsonObject root) {
 		String[] title = text(root.get("title"), source);
 		String[] desc = root.has("description") ? text(root.get("description"), "") : new String[]{"", ""};
-		int period = root.has("period_days") ? root.get("period_days").getAsInt() : 28;
+		int period = root.has("period_days") ? root.get("period_days").getAsInt() : DEFAULT_PERIOD;
 		int start = root.has("start_day") ? root.get("start_day").getAsInt() : 0;
 		int duration = root.has("duration_days") ? root.get("duration_days").getAsInt() : 1;
 		if (period < 1 || duration < 1 || duration >= period) {

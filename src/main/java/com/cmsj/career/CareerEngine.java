@@ -403,6 +403,21 @@ public final class CareerEngine {
 	}
 
 	public static Result registerShop(ServerPlayer player) {
+		HitResult hit = player.pick(5.0, 1.0f, false);
+		if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
+			return Result.fail(Lang.tr("Olhe para um baú ou barril (de perto) e clique de novo."));
+		}
+		return registerShop(player, blockHit.getBlockPos());
+	}
+
+	/** Lojas que o jogador tem e o limite do nível dele. */
+	public static int[] shopSlots(MinecraftServer server, UUID player) {
+		CareerData.Profile profile = profile(server, player);
+		return new int[]{profile.shops.size(), CareerLevels.maxShops(profile.level())};
+	}
+
+	/** Transforma o baú em {@code target} numa loja do jogador. */
+	public static Result registerShop(ServerPlayer player, BlockPos target) {
 		MinecraftServer server = player.level().getServer();
 		CareerData.Profile profile = profile(server, player.getUUID());
 		int max = CareerLevels.maxShops(profile.level());
@@ -412,12 +427,8 @@ public final class CareerEngine {
 		if (profile.shops.size() >= max) {
 			return Result.fail(Lang.tr("Você já tem ") + max + Lang.tr(" lojas (limite do seu nível)."));
 		}
-		HitResult hit = player.pick(5.0, 1.0f, false);
-		if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-			return Result.fail(Lang.tr("Olhe para um baú ou barril (de perto) e clique de novo."));
-		}
 		Level level = player.level();
-		BlockPos pos = canonicalPos(level, blockHit.getBlockPos());
+		BlockPos pos = canonicalPos(level, target);
 		if (!level.getBlockState(pos).is(com.cmsj.data.ModTags.SHOP_CONTAINERS)) {
 			return Result.fail(Lang.t("Esse bloco não pode virar loja (tag cmsj_economy:shop_containers).",
 					"This block can't become a shop (tag cmsj_economy:shop_containers)."));

@@ -4,12 +4,12 @@
     "en": "Harvest Fair"
   },
   "description": {
-    "pt": "Outono: cultivos e comida valem mais na venda.",
-    "en": "Autumn: crops and food sell for more."
+    "pt": "Fim de colheita: cultivos e comida valem mais na venda.",
+    "en": "Harvest's end: crops and food sell for more."
   },
-  "period_days": 28,
-  "start_day": 15,
-  "duration_days": 3,
+  "period_days": 7,
+  "start_day": 3,
+  "duration_days": 2,
   "sell_multiplier": 1.25,
   "categories": [
     "farming",

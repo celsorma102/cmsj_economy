@@ -48,6 +48,8 @@ public final class ShopService {
 	public static void register() {
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Command.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> command(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Create.TYPE, (payload, context) ->
+				Lang.run(context.player(), () -> create(context.player(), payload.pos())));
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Buy.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> buy(context.player(), payload)));
 	}
@@ -132,6 +134,25 @@ public final class ShopService {
 		if (container != null) {
 			ShopGuard.updateLabel(level, shop, container);
 			sendPanel(player, level, found, container);
+		}
+	}
+
+	/** Botão "Transformar em loja" da tela do baú: registra e já abre o painel do dono. */
+	private static void create(ServerPlayer player, BlockPos pos) {
+		if (!(player.level() instanceof ServerLevel level)
+				|| player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 8 * 8) {
+			return;
+		}
+		CareerEngine.Result result = CareerEngine.registerShop(player, pos);
+		if (!result.success()) {
+			player.sendOverlayMessage(Component.literal(result.message()).withStyle(ChatFormatting.RED));
+			return;
+		}
+		player.closeContainer();
+		player.sendSystemMessage(Component.literal(result.message()).withStyle(ChatFormatting.GREEN));
+		ShopGuard.Found found = ShopGuard.find(level, pos);
+		if (found != null) {
+			openOwner(player, level, found);
 		}
 	}
 

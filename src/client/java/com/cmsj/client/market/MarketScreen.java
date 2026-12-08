@@ -1458,23 +1458,9 @@ public class MarketScreen extends Screen {
 		} else {
 			if (maxShops == 0) {
 				g.text(font, Lang.tr("Libera no nível 4 da carreira."), rx + 4, ly + 4, C_DISABLED, false);
-			} else if (career.shops().size() < maxShops) {
-				int bw = 13;
-				miniButton(g, mx, my, rx + rw - bw, sy + 1, bw, "+", !pending, C_GREEN, () -> {
-					pending = true;
-					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.REGISTER_SHOP, "", 0, 0));
-				});
-				if (mx >= rx + rw - bw && mx < rx + rw && my >= sy + 1 && my < sy + 12) {
-					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-							Component.literal(Lang.tr("+ Baú que olho") + ": " + Lang.tr("Abrir loja num baú ou barril")).withColor(C_GREEN),
-							Component.literal(Lang.tr("Feche o mercado, mire num baú de perto, abra")).withColor(C_MUTED),
-							Component.literal(Lang.tr("o mercado (M) sem mexer a mira e clique aqui.")).withColor(C_MUTED),
-							Component.literal(Lang.tr("A cada hora, clientes compram do baú pelo preço")).withColor(C_MUTED),
-							Component.literal(Lang.tr("justo + sua margem (melhor que vender direto).")).withColor(C_MUTED)), mx, my));
-				}
-				if (career.shops().isEmpty()) {
-					g.text(font, Lang.tr("Nenhuma loja ainda."), rx + 4, ly + 4, C_DISABLED, false);
-				}
+			} else if (career.shops().isEmpty()) {
+				g.text(font, Lang.t("Nenhuma loja ainda. Abra um baú ou", "No shops yet. Open a chest or"), rx + 4, ly + 4, C_DISABLED, false);
+				g.text(font, Lang.t("barril e clique em \"Transformar em loja\".", "barrel and click \"Turn into shop\"."), rx + 4, ly + 14, C_DISABLED, false);
 			}
 			for (int i = 0; i < career.shops().size() && i < 4; i++) {
 				MarketPayloads.ShopRow shop = career.shops().get(i);
@@ -1492,10 +1478,13 @@ public class MarketScreen extends Screen {
 					pending = true;
 					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.SHOP_MARGIN, "", 0, shop.id()));
 				});
-				miniButton(g, mx, my, rx + rw - 13, oy + 1, 11, "x", !pending, C_RED, () -> {
-					pending = true;
-					ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.REMOVE_SHOP, "", 0, shop.id()));
-				});
+				if (shop.status() == 2) {
+					// O baú sumiu: não dá para fechar pela tela dele, então fecha por aqui.
+					miniButton(g, mx, my, rx + rw - 13, oy + 1, 11, "x", !pending, C_RED, () -> {
+						pending = true;
+						ClientPlayNetworking.send(new MarketPayloads.Trade(MarketPayloads.Action.REMOVE_SHOP, "", 0, shop.id()));
+					});
+				}
 				if (mx >= rx && mx < mX && my >= oy && my < oy + 13) {
 					String status = shop.status() == 0 ? Lang.tr("Aberta") : shop.status() == 1 ? Lang.tr("Vazia: coloque itens no baú")
 							: Lang.tr("O baú sumiu (quebrado ou trocado)");
@@ -1506,7 +1495,9 @@ public class MarketScreen extends Screen {
 							Component.literal(Lang.tr("Última hora: ") + shop.lastSold() + Lang.tr(" itens, ") + Economy.format(shop.lastRevenue()))
 									.withColor(C_MUTED),
 							Component.literal(Lang.tr("Total vendido: ") + Economy.format(shop.revenueTotal())).withColor(C_GOLD),
-							Component.literal(Lang.tr("Margem +") + shop.marginPercent() + Lang.tr("%: clique no botão para trocar.")).withColor(C_MUTED)),
+							Component.literal(Lang.tr("Margem +") + shop.marginPercent() + Lang.tr("%: clique no botão para trocar.")).withColor(C_MUTED),
+							Component.literal(Lang.t("Para fechar a loja, abra o baú e use \"Fechar loja\".",
+									"To close the shop, open the chest and use \"Close shop\".")).withColor(C_DISABLED)),
 							mx, my));
 				}
 			}

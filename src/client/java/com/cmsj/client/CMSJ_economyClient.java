@@ -51,6 +51,7 @@ public class CMSJ_economyClient implements ClientModInitializer {
 				com.cmsj.client.news.NewsScreen.receive(payload));
 
 		// Telas do baú-loja.
+		com.cmsj.client.shop.ShopCreateButton.register();
 		net.minecraft.client.gui.screens.MenuScreens.register(com.cmsj.career.ShopService.SHOP_3,
 				com.cmsj.client.shop.ShopOwnerScreen::new);
 		net.minecraft.client.gui.screens.MenuScreens.register(com.cmsj.career.ShopService.SHOP_6,

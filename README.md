@@ -60,8 +60,8 @@ Receita do Caixa
 - **Ordens de compra.** O mercado compra um item sozinho quando ele chega ou quando o preço cai até o valor
   que você pediu.
 - **Gráfico no tooltip.** Passe o mouse num item para ver o preço das últimas 48 horas.
-- **Eventos sazonais.** Datas fixas no calendário do jogo, como a Semana do Minerador, a Feira da Colheita
-  no outono e a Black Friday. Os datapacks podem criar os seus.
+- **Eventos sazonais.** Datas fixas em cada "mês" de 7 dias do jogo: Dia do Minerador, Feira da Colheita e
+  Black Friday. Os datapacks podem criar os seus.
 
 ## Contratos e reputação
 
@@ -107,7 +107,8 @@ os itens dela por +10% no mercado durante 7 dias. Dá para ter duas ao mesmo tem
 
 ## Lojas de baú
 
-A partir do nível 4 da carreira, registre um baú ou barril como loja na aba **Carreira**.
+A partir do nível 4 da carreira, abra um baú ou barril e clique em **Transformar em loja**, no alto da tela
+do baú. Para fechar a loja, abra o baú e use **Fechar loja** no painel do dono.
 
 - **Clientes** aparecem a cada hora e compram do estoque. Mais clientes vêm com nível alto, uma vila por
   perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal.

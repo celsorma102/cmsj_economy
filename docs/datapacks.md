@@ -94,22 +94,22 @@ Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor. 
 ## 3. Eventos sazonais
 
 Arquivos em `data/<namespace>/cmsj_economy/seasonal_events/*.json`. São eventos com data marcada num
-calendário que se repete a cada `period_days` dias de jogo. O mod traz três, num "ano" de 28 dias
-(primavera, verão, outono e inverno com 7 dias cada). Os dias abaixo são os do relógio do mercado:
+calendário que se repete a cada `period_days` dias de jogo. O padrão é o mesmo "mês" de 7 dias dos
+dividendos. O mod traz três eventos (dias do relógio do mercado):
 
 | Arquivo | Quando | Efeito |
 |---|---|---|
-| `miners_week` | dias 5–6, 33–34... | Minérios vendem por +20% |
-| `harvest_fair` | dias 16–18, 44–46... (outono) | Agricultura e comida vendem por +25% |
-| `black_friday` | dias 26, 54... | Tudo 20% mais barato na compra |
+| `miners_week` | dia 2 de cada mês (2, 9, 16...) | Minérios vendem por +20% |
+| `harvest_fair` | dias 4–5 (4–5, 11–12...) | Agricultura e comida vendem por +25% |
+| `black_friday` | dia 7 (7, 14, 21...) | Tudo 20% mais barato na compra |
 
 ```json
 {
   "title": { "pt": "Feira da Colheita", "en": "Harvest Fair" },
   "description": { "pt": "Cultivos e comida valem mais.", "en": "Crops and food sell for more." },
-  "period_days": 28,
-  "start_day": 15,
-  "duration_days": 3,
+  "period_days": 7,
+  "start_day": 3,
+  "duration_days": 2,
   "buy_multiplier": 1.0,
   "sell_multiplier": 1.25,
   "categories": ["farming", "food"],
@@ -120,7 +120,7 @@ calendário que se repete a cada `period_days` dias de jogo. O mod traz três, n
 | Campo | O que faz |
 |---|---|
 | `title`, `description` | Texto simples ou `{ "pt": ..., "en": ... }`. Aparecem no chat e no letreiro do mercado. |
-| `period_days` | O evento se repete a cada tantos dias (padrão 28). |
+| `period_days` | O evento se repete a cada tantos dias (padrão 7, o "mês" do jogo). |
 | `start_day` | Dia do ciclo em que começa, contando do 0: `start_day` 0 é o "Dia 1" do relógio do mercado. |
 | `duration_days` | Quantos dias dura (menor que `period_days`). |
 | `buy_multiplier` / `sell_multiplier` | Multiplicam o preço de compra e o de venda (entre 0.1 e 10). |
