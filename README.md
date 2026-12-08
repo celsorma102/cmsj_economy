@@ -36,9 +36,9 @@ cada jogador.
 
 ```
 Receita do Caixa
- [ferro]  [painel de vidro]  [ferro]
- [ouro ]  [   redstone    ]  [ouro ]
- [ferro]  [     ferro     ]  [ferro]
+ [bloco de ferro]  [painel de vidro]  [bloco de ferro]
+ [barra de ouro ]  [   redstone    ]  [barra de ouro ]
+ [bloco de ferro]  [bloco de ferro ]  [bloco de ferro]
 ```
 
 > O dinheiro do **bolso** compra no mercado. O dinheiro da **conta corrente** fica seguro. Depositar e sacar
