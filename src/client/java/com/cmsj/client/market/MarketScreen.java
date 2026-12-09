@@ -7,6 +7,7 @@ import com.cmsj.economy.Economy;
 import com.cmsj.market.MarketCategory;
 import com.cmsj.market.MarketEngine;
 import com.cmsj.market.MarketMath;
+import com.cmsj.network.LandPayloads;
 import com.cmsj.network.MarketPayloads;
 import com.cmsj.network.MarketPayloads.ItemRow;
 import com.cmsj.network.MarketPayloads.OfferRow;
@@ -75,7 +76,7 @@ public class MarketScreen extends Screen {
 
 	/** Grupos da barra de cima; cada um tem suas sub-abas. */
 	private enum Group {
-		MARKET, BUSINESS, FINANCE
+		MARKET, BUSINESS, FINANCE, LAND
 	}
 
 	/**
@@ -85,7 +86,8 @@ public class MarketScreen extends Screen {
 	private enum Mode {
 		BUY(Group.MARKET), SELL(Group.MARKET), OFFERS(Group.MARKET), CONTRACTS(Group.BUSINESS),
 		CAREER(Group.BUSINESS), BANK(Group.FINANCE), STOCKS(Group.FINANCE), SHOPS(Group.BUSINESS),
-		LICENSES(Group.BUSINESS), FIXED_INCOME(Group.FINANCE), INSURANCE(Group.FINANCE);
+		LICENSES(Group.BUSINESS), FIXED_INCOME(Group.FINANCE), INSURANCE(Group.FINANCE), LAND_MAP(Group.LAND),
+		LAND_MINE(Group.LAND);
 
 		final Group group;
 
@@ -101,7 +103,7 @@ public class MarketScreen extends Screen {
 
 	/** Última sub-aba usada em cada grupo, para voltar a ela ao clicar no grupo. */
 	private final java.util.EnumMap<Group, Mode> lastInGroup = new java.util.EnumMap<>(java.util.Map.of(
-			Group.MARKET, Mode.BUY, Group.BUSINESS, Mode.CONTRACTS, Group.FINANCE, Mode.BANK));
+			Group.MARKET, Mode.BUY, Group.BUSINESS, Mode.CONTRACTS, Group.FINANCE, Mode.BANK, Group.LAND, Mode.LAND_MAP));
 
 	private record Hotspot(int x, int y, int w, int h, Runnable action) {
 		boolean contains(double mx, double my) {
@@ -164,8 +166,8 @@ public class MarketScreen extends Screen {
 			statusTime = System.currentTimeMillis();
 			if (minecraft != null) {
 				minecraft.getSoundManager().play(snapshot.messageKind() == 1
-						? SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25f, 0.6f)
-						: SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0f, 0.5f));
+						? SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.EXPERIENCE_ORB_PICKUP), 1.25f, 0.6f)
+						: SimpleSoundInstance.forUI(net.minecraft.core.Holder.direct(SoundEvents.VILLAGER_NO), 1.0f, 0.5f));
 			}
 		}
 		clampQuantity();
@@ -323,6 +325,13 @@ public class MarketScreen extends Screen {
 		amountBox.setMaxLength(16);
 		amountBox.setValue(previousAmount);
 		addRenderableWidget(amountBox);
+
+		String previousFriend = friendBox == null ? "" : friendBox.getValue();
+		friendBox = new EditBox(font, left, top, 120, 14, Component.literal(Lang.t("Jogador", "Player")));
+		friendBox.setHint(Component.literal(Lang.t("nome do jogador", "player name")));
+		friendBox.setMaxLength(16);
+		friendBox.setValue(previousFriend);
+		addRenderableWidget(friendBox);
 		placeWidgets();
 	}
 
@@ -344,7 +353,9 @@ public class MarketScreen extends Screen {
 	// ---------------------------------------------------------------- desenho
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+	public void extractRenderState(GuiGraphicsExtractor g) {
+		int mouseX = g.mouseX();
+		int mouseY = g.mouseY();
 		building = new ArrayList<>();
 		List<Runnable> tooltips = new ArrayList<>();
 
@@ -374,6 +385,10 @@ public class MarketScreen extends Screen {
 			drawFixedIncome(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else if (mode == Mode.INSURANCE) {
 			drawInsurance(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.LAND_MAP) {
+			drawLandMap(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.LAND_MINE) {
+			drawMyLand(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else {
 			drawSidebar(g, mouseX, mouseY, bodyTop);
 			drawGrid(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
@@ -382,7 +397,7 @@ public class MarketScreen extends Screen {
 		drawFooter(g);
 		hotspots = building;
 
-		super.extractRenderState(g, mouseX, mouseY, partialTick);
+		super.extractRenderState(g);
 		tooltips.forEach(Runnable::run);
 	}
 
@@ -440,7 +455,8 @@ public class MarketScreen extends Screen {
 		boolean overdue = data.bank().loans().stream().anyMatch(l -> l.overdueHours() > 0);
 		x += groupTab(g, mx, my, x, Lang.t("Mercado", "Market") + (data.auctions().isEmpty() ? "" : " ⚖"), Group.MARKET, C_GREEN) + 3;
 		x += groupTab(g, mx, my, x, Lang.t("Negócios", "Business"), Group.BUSINESS, C_BLUE) + 3;
-		groupTab(g, mx, my, x, Lang.t("Finanças", "Finance") + (overdue ? " !" : ""), Group.FINANCE, C_GOLD);
+		x += groupTab(g, mx, my, x, Lang.t("Finanças", "Finance") + (overdue ? " !" : ""), Group.FINANCE, C_GOLD) + 3;
+		groupTab(g, mx, my, x, Lang.t("Terras", "Land") + (data.land().owed() > 0 ? " !" : ""), Group.LAND, C_PURPLE);
 		// Linha das sub-abas, colada embaixo do grupo ativo.
 		int sy = top + 40;
 		g.fill(left + 8, sy - 2, left + W - 8, sy + 12, C_PANEL_2);
@@ -464,6 +480,10 @@ public class MarketScreen extends Screen {
 				sx += modeTab(g, mx, my, sx, sy, Lang.t("Renda fixa ", "Fixed income ") + data.bank().investments().size(), Mode.FIXED_INCOME) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.t("Seguro", "Insurance") + (data.bank().insurancePlan() >= 0 ? " ✔" : ""), Mode.INSURANCE) + 2;
 				modeTab(g, mx, my, sx, sy, Lang.tr("Ações"), Mode.STOCKS);
+			}
+			case LAND -> {
+				sx += modeTab(g, mx, my, sx, sy, Lang.t("Mapa", "Map"), Mode.LAND_MAP) + 2;
+				modeTab(g, mx, my, sx, sy, Lang.t("Meus terrenos ", "My plots ") + data.land().plots().size(), Mode.LAND_MINE);
 			}
 		}
 	}
@@ -510,6 +530,12 @@ public class MarketScreen extends Screen {
 			amountBox.setY(bodyTop + 74);
 		}
 		amountBox.setVisible(mode == Mode.BANK || mode == Mode.FIXED_INCOME);
+		if (friendBox != null) {
+			friendBox.setX(left + 8 + LAND_LIST_W + 12);
+			friendBox.setY(bodyTop + 98);
+			friendBox.setWidth(W - 16 - LAND_LIST_W - 6 - 12 - 62);
+			friendBox.setVisible(mode == Mode.LAND_MINE);
+		}
 	}
 
 	private void setMode(Mode newMode) {
@@ -1854,6 +1880,306 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		return d > 0 ? d + "d " + h + "h" : h + "h";
 	}
 
+	// ---------------------------------------------------------------- terras
+
+	private static final int C_LAND_FREE = 0xFF2B3340;
+	private static final int C_LAND_MINE = 0xFF2F7D4A;
+	private static final int C_LAND_FRIEND = 0xFF2D5F8A;
+	private static final int C_LAND_OTHER = 0xFF8A3B36;
+	private static final int C_LAND_BLOCKED = 0xFF5B3F86;
+	private static final int C_LAND_UNKNOWN = 0xFF12161C;
+	private static final int LAND_LIST_W = 236;
+	private EditBox friendBox;
+	/** Chunk escolhido no mapa (coordenadas de chunk do mundo); null = o do jogador. */
+	private int[] landSelected;
+	private int landScroll;
+
+	private static int landColor(int type) {
+		return switch (type) {
+			case LandPayloads.MINE -> C_LAND_MINE;
+			case LandPayloads.FRIEND -> C_LAND_FRIEND;
+			case LandPayloads.OTHER -> C_LAND_OTHER;
+			case LandPayloads.BLOCKED -> C_LAND_BLOCKED;
+			case LandPayloads.UNKNOWN -> C_LAND_UNKNOWN;
+			default -> C_LAND_FREE;
+		};
+	}
+
+	private static String landStatus(int type) {
+		return switch (type) {
+			case LandPayloads.MINE -> Lang.t("Seu terreno", "Your plot");
+			case LandPayloads.FRIEND -> Lang.t("Terreno de amigo", "Friend's plot");
+			case LandPayloads.OTHER -> Lang.t("Terreno de outro jogador", "Another player's plot");
+			case LandPayloads.BLOCKED -> Lang.t("Área protegida", "Protected area");
+			case LandPayloads.UNKNOWN -> Lang.t("Não carregado", "Not loaded");
+			default -> Lang.t("Livre", "For sale");
+		};
+	}
+
+	private static String dimensionName(String id) {
+		return switch (id) {
+			case "minecraft:overworld" -> Lang.t("Superfície", "Overworld");
+			case "minecraft:the_nether" -> "Nether";
+			case "minecraft:the_end" -> "End";
+			default -> id.replace("minecraft:", "");
+		};
+	}
+
+	private void landRequest(LandPayloads.Action action, int x, int z, String text) {
+		pending = true;
+		ClientPlayNetworking.send(new LandPayloads.Request(action, x, z, text));
+	}
+
+	private void drawLandMap(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		LandPayloads.LandView land = data.land();
+		var settings = com.cmsj.data.EconomySettings.land();
+		int x0 = left + 8;
+		int fullW = W - 16;
+		g.fill(x0, y0, x0 + fullW, y1, C_PANEL);
+		int r = land.radius();
+		int size = r * 2 + 1;
+		int cell = Math.max(4, (y1 - y0 - 8) / size);
+		int mapX = x0 + 4;
+		int mapY = y0 + 4;
+		int mapW = cell * size;
+		if (landSelected == null || Math.abs(landSelected[0] - land.centerX()) > r || Math.abs(landSelected[1] - land.centerZ()) > r) {
+			landSelected = new int[] {land.centerX(), land.centerZ()};
+		}
+		g.fill(mapX - 1, mapY - 1, mapX + mapW + 1, mapY + mapW + 1, C_BORDER);
+		for (int dz = -r; dz <= r; dz++) {
+			for (int dx = -r; dx <= r; dx++) {
+				int cx = mapX + (dx + r) * cell;
+				int cy = mapY + (dz + r) * cell;
+				int type = land.cell(dx, dz);
+				g.fill(cx, cy, cx + cell - 1, cy + cell - 1, landColor(type));
+				if (type == LandPayloads.BLOCKED) {
+					g.fill(cx + 2, cy + 2, cx + cell - 3, cy + cell - 3, shade(C_LAND_BLOCKED, 0.7));
+				}
+				int wx = land.centerX() + dx;
+				int wz = land.centerZ() + dz;
+				boolean hover = mx >= cx && mx < cx + cell - 1 && my >= cy && my < cy + cell - 1;
+				if (wx == landSelected[0] && wz == landSelected[1]) {
+					g.outline(cx - 1, cy - 1, cell + 1, cell + 1, C_GOLD);
+				} else if (hover) {
+					g.outline(cx - 1, cy - 1, cell + 1, cell + 1, C_TEXT);
+				}
+				building.add(new Hotspot(cx, cy, cell - 1, cell - 1, () -> landSelected = new int[] {wx, wz}));
+				if (hover) {
+					String label = land.label(dx, dz);
+					List<Component> lines = new ArrayList<>();
+					lines.add(Component.literal(Lang.t("Chunk ", "Chunk ") + wx + ", " + wz + "  (" + (wx * 16) + ", " + (wz * 16) + ")").withColor(C_TEXT));
+					lines.add(Component.literal(landStatus(type) + (label.isEmpty() ? "" : ": " + label)).withColor(landColor(type) | 0xFF404040));
+					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
+				}
+			}
+		}
+		// Você está aqui.
+		int px = mapX + r * cell + cell / 2;
+		int py = mapY + r * cell + cell / 2;
+		g.fill(px - 2, py - 2, px + 2, py + 2, C_TEXT);
+		g.text(font, "N", mapX + mapW + 3, mapY, C_MUTED, false);
+		g.text(font, "↑", mapX + mapW + 4, mapY + 9, C_MUTED, false);
+
+		// Painel do chunk escolhido.
+		int rx = mapX + mapW + 14;
+		int rw = x0 + fullW - 6 - rx;
+		int sx = landSelected[0];
+		int sz = landSelected[1];
+		int type = land.cell(sx - land.centerX(), sz - land.centerZ());
+		String label = land.label(sx - land.centerX(), sz - land.centerZ());
+		g.text(font, Lang.t("Terreno ", "Plot ") + sx + ", " + sz, rx, y0 + 6, C_GOLD, false);
+		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Blocos X ", "Blocks X ") + (sx * 16) + "…" + (sx * 16 + 15) + "  Z " + (sz * 16) + "…" + (sz * 16 + 15)
+				+ " • " + dimensionName(land.dimension()), rw, rx, y0 + 18, C_MUTED, false);
+		g.fill(rx, y0 + 31, rx + 8, y0 + 39, landColor(type));
+		com.cmsj.client.ScrollText.draw(g, font, landStatus(type) + (label.isEmpty() ? "" : ": " + label), rw - 12, rx + 12, y0 + 31, C_TEXT, false);
+
+		int by = y0 + 50;
+		long money = data.bank().account() + data.balance();
+		if (!land.allowed()) {
+			g.text(font, Lang.t("Não dá para comprar terreno", "You can't buy land"), rx, by, C_RED, false);
+			g.text(font, Lang.t("nesta dimensão.", "in this dimension."), rx, by + 11, C_RED, false);
+		} else if (type == LandPayloads.FREE) {
+			boolean full = land.plots().size() >= settings.maxPlots();
+			labelValue(g, rx, by, rw, Lang.t("Preço", "Price"), Economy.format(land.nextPrice()), C_GOLD);
+			labelValue(g, rx, by + 11, rw, Lang.t("IPTU", "Land tax"), Economy.format(settings.dailyTax()) + Lang.t("/dia", "/day"), C_MUTED);
+			boolean can = !pending && !full && land.owed() <= 0 && money >= land.nextPrice();
+			bigButton(g, mx, my, rx, by + 26, rw, Lang.t("Comprar terreno", "Buy plot"), can, C_GREEN,
+					() -> landRequest(LandPayloads.Action.BUY, sx, sz, ""));
+			String why = full ? Lang.t("Limite de " + settings.maxPlots() + " terrenos.", "Limit of " + settings.maxPlots() + " plots.")
+					: land.owed() > 0 ? Lang.t("Pague o IPTU atrasado antes.", "Pay your overdue land tax first.")
+					: money < land.nextPrice() ? Lang.t("Falta dinheiro (conta + bolso).", "Not enough money (account + pocket).")
+					: Lang.t("Sai da conta e, se faltar, do bolso.", "From your account, then your pocket.");
+			com.cmsj.client.ScrollText.draw(g, font, why, rw, rx, by + 46, can ? C_MUTED : C_RED, false);
+		} else if (type == LandPayloads.MINE) {
+			long back = 0;
+			for (LandPayloads.PlotRow p : land.plots()) {
+				if (p.x() == sx && p.z() == sz && p.dimension().equals(land.dimension())) {
+					back = Math.round(p.paid() * settings.refund());
+				}
+			}
+			long refund = back;
+			g.text(font, Lang.t("Só você e seus amigos constroem aqui.", "Only you and your friends build here."), rx, by, C_GREEN, false);
+			bigButton(g, mx, my, rx, by + 26, rw, Lang.t("Vender por ", "Sell for ") + Economy.format(refund), !pending, C_RED,
+					() -> landRequest(LandPayloads.Action.SELL, sx, sz, land.dimension()));
+			g.text(font, Lang.t("Devolve " + rate(settings.refund()) + " do que pagou, na conta.", "Refunds " + rate(settings.refund()) + " of the price to your account."),
+					rx, by + 46, C_MUTED, false);
+		} else if (type == LandPayloads.BLOCKED) {
+			g.text(font, Lang.t("Perto de " + label + ":", "Near a " + label + ":"), rx, by, C_PURPLE, false);
+			g.text(font, Lang.t("não dá para comprar aqui.", "can't be bought."), rx, by + 11, C_PURPLE, false);
+			g.text(font, Lang.t("Estruturas no subsolo (minas,", "Underground structures (mines,"), rx, by + 26, C_DISABLED, false);
+			g.text(font, Lang.t("ancient city) não bloqueiam.", "ancient city) don't block."), rx, by + 37, C_DISABLED, false);
+		} else if (type == LandPayloads.UNKNOWN) {
+			g.text(font, Lang.t("Chunk ainda não carregado.", "Chunk not loaded yet."), rx, by, C_MUTED, false);
+			g.text(font, Lang.t("Chegue mais perto para ver.", "Get closer to see it."), rx, by + 11, C_MUTED, false);
+		} else {
+			g.text(font, type == LandPayloads.FRIEND ? Lang.t("Você pode construir aqui.", "You can build here.")
+					: Lang.t("Só o dono e os amigos dele", "Only the owner and their"), rx, by, type == LandPayloads.FRIEND ? C_GREEN : C_MUTED, false);
+			if (type == LandPayloads.OTHER) {
+				g.text(font, Lang.t("constroem aqui.", "friends build here."), rx, by + 11, C_MUTED, false);
+			}
+			if (land.operator()) {
+				// Operador: libera o terreno pela tela (o dono recebe a devolução).
+				bigButton(g, mx, my, rx, by + 26, rw, Lang.t("Liberar terreno (admin)", "Release plot (admin)"), !pending, C_RED,
+						() -> landRequest(LandPayloads.Action.SELL, sx, sz, land.dimension()));
+			}
+		}
+
+		// Legenda.
+		int ly = y1 - 34;
+		int lx = rx;
+		int[] types = {LandPayloads.FREE, LandPayloads.MINE, LandPayloads.FRIEND, LandPayloads.OTHER, LandPayloads.BLOCKED};
+		String[] names = {Lang.t("Livre", "Free"), Lang.t("Seu", "Yours"), Lang.t("Amigo", "Friend"), Lang.t("Outro", "Other"),
+				Lang.t("Vila etc.", "Village etc.")};
+		for (int i = 0; i < types.length; i++) {
+			int w = font.width(names[i]) + 14;
+			if (lx + w > rx + rw) {
+				lx = rx;
+				ly += 11;
+			}
+			g.fill(lx, ly + 1, lx + 7, ly + 8, landColor(types[i]));
+			g.text(font, names[i], lx + 10, ly, C_MUTED, false);
+			lx += w + 4;
+		}
+		g.text(font, Lang.t("Meus terrenos: ", "My plots: ") + land.plots().size() + "/" + settings.maxPlots(), rx, y1 - 11, C_DISABLED, false);
+		String borderLabel = land.borders() ? Lang.t("Bordas: sim", "Borders: on") : Lang.t("Bordas: não", "Borders: off");
+		int borderW = font.width(borderLabel) + 10;
+		int borderX = rx + rw - borderW;
+		miniButton(g, mx, my, borderX, y1 - 13, borderW, borderLabel, !pending, land.borders() ? C_GREEN : C_BORDER,
+				() -> landRequest(LandPayloads.Action.TOGGLE_BORDERS, 0, 0, ""));
+		if (mx >= borderX && mx < borderX + borderW && my >= y1 - 13 && my < y1 - 2) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Borda dos terrenos", "Plot borders")).withColor(C_GOLD),
+					Component.literal(Lang.t("Uma cerca de partículas marca a divisa,", "A particle fence marks the edge,")).withColor(C_MUTED),
+					Component.literal(Lang.t("até 14 blocos de você. Desligada por padrão.", "within 14 blocks of you. Off by default.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Verde: seu • azul: amigo • vermelho: outro.", "Green: yours • blue: friend • red: other.")).withColor(C_MUTED)), mx, my));
+		}
+	}
+
+	private void drawMyLand(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		LandPayloads.LandView land = data.land();
+		var settings = com.cmsj.data.EconomySettings.land();
+		int x0 = left + 8;
+		// Lista dos terrenos.
+		g.fill(x0, y0, x0 + LAND_LIST_W, y1, C_PANEL);
+		g.text(font, Lang.t("Meus terrenos ", "My plots ") + land.plots().size() + "/" + settings.maxPlots(), x0 + 6, y0 + 5, C_GOLD, false);
+		int rowH = 14;
+		int listY = y0 + 18;
+		int visible = (y1 - listY - 2) / rowH;
+		int maxScroll = Math.max(0, land.plots().size() - visible);
+		landScroll = Math.clamp(landScroll, 0, maxScroll);
+		if (land.plots().isEmpty()) {
+			g.text(font, Lang.t("Nenhum terreno ainda.", "No plots yet."), x0 + 6, listY + 4, C_DISABLED, false);
+			g.text(font, Lang.t("Compre pela aba Mapa.", "Buy one in the Map tab."), x0 + 6, listY + 15, C_DISABLED, false);
+		}
+		for (int i = 0; i < visible && landScroll + i < land.plots().size(); i++) {
+			LandPayloads.PlotRow plot = land.plots().get(landScroll + i);
+			int ry = listY + i * rowH;
+			g.fill(x0 + 4, ry, x0 + LAND_LIST_W - 4, ry + rowH - 1, C_PANEL_2);
+			String where = (plot.x() * 16) + ", " + (plot.z() * 16);
+			g.text(font, where, x0 + 8, ry + 3, C_TEXT, false);
+			g.text(font, dimensionName(plot.dimension()), x0 + 12 + font.width(where), ry + 3, C_DISABLED, false);
+			long back = Math.round(plot.paid() * settings.refund());
+			String label = Lang.t("Vender ", "Sell ") + Economy.format(back);
+			int bw = font.width(label) + 10;
+			miniButton(g, mx, my, x0 + LAND_LIST_W - 6 - bw, ry + 1, bw, label, !pending, C_RED,
+					() -> landRequest(LandPayloads.Action.SELL, plot.x(), plot.z(), plot.dimension()));
+			if (mx >= x0 + 4 && mx < x0 + LAND_LIST_W - 8 - bw && my >= ry && my < ry + rowH - 1) {
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(Lang.t("Chunk ", "Chunk ") + plot.x() + ", " + plot.z()).withColor(C_TEXT),
+						Component.literal(Lang.t("Blocos X ", "Blocks X ") + (plot.x() * 16) + "…" + (plot.x() * 16 + 15) + "  Z " + (plot.z() * 16) + "…"
+								+ (plot.z() * 16 + 15)).withColor(C_MUTED),
+						Component.literal(Lang.t("Pago: ", "Paid: ") + Economy.format(plot.paid())).withColor(C_GOLD)), mx, my));
+			}
+		}
+		if (maxScroll > 0) {
+			int trackX = x0 + LAND_LIST_W - 3;
+			int trackH = visible * rowH - 1;
+			int thumbH = Math.max(10, trackH * visible / land.plots().size());
+			int thumbY = listY + (trackH - thumbH) * landScroll / maxScroll;
+			g.fill(trackX, listY, trackX + 2, listY + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+		}
+
+		// IPTU.
+		int rx = x0 + LAND_LIST_W + 6;
+		int rw = W - 16 - LAND_LIST_W - 6;
+		g.fill(rx, y0, rx + rw, y1, C_PANEL);
+		g.text(font, Lang.t("IPTU", "Land tax"), rx + 6, y0 + 5, C_GOLD, false);
+		long perDay = settings.dailyTax() * land.plots().size();
+		labelValue(g, rx + 6, y0 + 18, rw - 12, Lang.t("Por dia", "Per day"), Economy.format(perDay), C_TEXT);
+		labelValue(g, rx + 6, y0 + 29, rw - 12, Lang.t("Próxima cobrança", "Next bill"), land.plots().isEmpty() ? "—" : hoursText(land.hoursToTax()), C_MUTED);
+		if (land.owed() > 0) {
+			labelValue(g, rx + 6, y0 + 40, rw - 12, Lang.t("Atrasado", "Overdue"), Economy.format(land.owed()), C_RED);
+			int chances = Math.max(0, settings.graceDays() - land.overdueDays() + 1);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Mais " + chances + " cobrança(s) sem pagar: perde um terreno.",
+					chances + " more missed bill(s): you lose a plot."), rw - 70, rx + 6, y0 + 53, C_RED, false);
+			miniButton(g, mx, my, rx + rw - 58, y0 + 51, 52, Lang.t("Pagar", "Pay"), !pending, C_GREEN,
+					() -> landRequest(LandPayloads.Action.PAY_TAX, 0, 0, ""));
+		} else {
+			g.text(font, Lang.t("Em dia. Só conta com você online.", "Up to date. Only runs while online."), rx + 6, y0 + 42, C_GREEN, false);
+			g.text(font, Lang.t("Cobra da conta e, se faltar, do bolso.", "From your account, then your pocket."), rx + 6, y0 + 53, C_DISABLED, false);
+		}
+		if (mx >= rx && mx < rx + rw && my >= y0 && my < y0 + 40) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("IPTU", "Land tax")).withColor(C_GOLD),
+					Component.literal(Lang.t(Economy.format(settings.dailyTax()) + " por terreno a cada 24 h com você online.",
+							Economy.format(settings.dailyTax()) + " per plot every 24 h while you're online.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Sem dinheiro, vira dívida. Depois de " + settings.graceDays() + " cobranças",
+							"Unpaid tax becomes debt. After " + settings.graceDays() + " missed bills")).withColor(C_MUTED),
+					Component.literal(Lang.t("sem pagar, o terreno mais novo é perdido.", "the newest plot is lost.")).withColor(C_RED)), mx, my));
+		}
+
+		// Amigos.
+		g.fill(rx + 4, y0 + 68, rx + rw - 4, y0 + 69, C_BORDER);
+		g.text(font, Lang.t("Amigos ", "Friends ") + land.friends().size(), rx + 6, y0 + 74, C_GOLD, false);
+		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Podem construir em todos os seus terrenos.", "Can build on all your plots."),
+				rw - 12, rx + 6, y0 + 85, C_MUTED, false);
+		boolean canAdd = !pending && !friendBox.getValue().isBlank();
+		miniButton(g, mx, my, rx + rw - 60, y0 + 100, 54, Lang.t("Adicionar", "Add"), canAdd, C_GREEN, this::addFriend);
+		if (land.friends().isEmpty()) {
+			g.text(font, Lang.t("O jogador precisa estar online.", "The player must be online."), rx + 6, y0 + 118, C_DISABLED, false);
+		}
+		for (int i = 0; i < land.friends().size() && i < 4; i++) {
+			LandPayloads.FriendRow friend = land.friends().get(i);
+			int fy = y0 + 118 + i * 14;
+			g.fill(rx + 4, fy, rx + rw - 4, fy + 13, C_PANEL_2);
+			g.text(font, friend.name(), rx + 8, fy + 3, C_TEXT, false);
+			miniButton(g, mx, my, rx + rw - 17, fy + 1, 11, "x", !pending, C_RED,
+					() -> landRequest(LandPayloads.Action.UNTRUST, 0, 0, friend.uuid()));
+		}
+		if (land.friends().size() > 4) {
+			g.text(font, "+" + (land.friends().size() - 4), rx + 6, y1 - 11, C_DISABLED, false);
+		}
+	}
+
+	private void addFriend() {
+		String name = friendBox.getValue().trim();
+		if (!pending && !name.isEmpty()) {
+			landRequest(LandPayloads.Action.TRUST, 0, 0, name);
+			friendBox.setValue("");
+		}
+	}
+
 	// ---------------------------------------------------------------- bolsa
 
 	private static final int STOCK_LIST_W = 230;
@@ -2279,8 +2605,9 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		List<Hotspot> current = hotspots;
-		if ((search.visible && search.isMouseOver(event.x(), event.y()))
-				|| (amountBox.visible && amountBox.isMouseOver(event.x(), event.y()))) {
+		if ((search.isVisible() && search.isMouseOver(event.x(), event.y()))
+				|| (amountBox.isVisible() && amountBox.isMouseOver(event.x(), event.y()))
+				|| (friendBox.isVisible() && friendBox.isMouseOver(event.x(), event.y()))) {
 			return super.mouseClicked(event, doubleClick);
 		}
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
@@ -2288,12 +2615,13 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 		search.setFocused(false);
 		amountBox.setFocused(false);
+		friendBox.setFocused(false);
 		setFocused(null);
 		for (int i = current.size() - 1; i >= 0; i--) {
 			Hotspot hotspot = current.get(i);
 			if (hotspot.contains(event.x(), event.y())) {
 				if (minecraft != null) {
-					minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+					minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 				}
 				hotspot.action().run();
 				return true;
@@ -2309,6 +2637,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			// Rolar sobre o painel ajusta a quantidade.
 			int step = scrollY > 0 ? 1 : -1;
 			quantity = Math.clamp(quantity + step, 1, maxQuantity(row(selectedId)));
+			return true;
+		}
+		if (mode == Mode.LAND_MINE) {
+			landScroll -= (int) Math.signum(scrollY);
 			return true;
 		}
 		if (mode == Mode.STOCKS) {
@@ -2331,7 +2663,11 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	@Override
 	public boolean keyPressed(KeyEvent event) {
 		// "E" (inventário) também fecha, como em outras telas do jogo, se não estiver digitando.
-		if (!search.isFocused() && !amountBox.isFocused() && minecraft != null
+		if (friendBox.isFocused() && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
+			addFriend();
+			return true;
+		}
+		if (!search.isFocused() && !amountBox.isFocused() && !friendBox.isFocused() && minecraft != null
 				&& minecraft.options.keyInventory.matches(event)) {
 			onClose();
 			return true;

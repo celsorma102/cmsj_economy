@@ -7,8 +7,8 @@ import com.cmsj.market.MarketCatalog;
 import com.cmsj.economy.Economy;
 import com.cmsj.network.MarketNetworking;
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.LongArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.LongArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.exceptions.SimpleCommandExceptionType;
@@ -38,7 +38,7 @@ public final class EconomyCommands {
 
 		dispatcher.register(Commands.literal("pay")
 				.then(Commands.argument("player", GameProfileArgument.gameProfile())
-						.then(Commands.argument("amount", LongArgumentType.longArg(1, Long.MAX_VALUE / 100))
+						.then(Commands.argument("amount", LongArgument.longArg(1, Long.MAX_VALUE / 100))
 								.executes(EconomyCommands::pay))));
 
 		for (String name : new String[]{"mercado", "market"}) {
@@ -59,7 +59,7 @@ public final class EconomyCommands {
 					})
 					// Admin: fecha a edição agora (começa o evento do boato, se for verdadeiro, e sorteia outro).
 					.then(Commands.literal("novaedicao")
-							.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+							.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
 							.executes(ctx -> {
 								var server = ctx.getSource().getServer();
 								com.cmsj.news.NewsEngine.newDay(server, com.cmsj.market.MarketEngine.data(server), true);
@@ -87,7 +87,7 @@ public final class EconomyCommands {
 
 		// Admin: abre um leilão agora (para testar).
 		dispatcher.register(Commands.literal("leilao")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
 				.executes(ctx -> {
 					var data = AuctionEngine.data(ctx.getSource().getServer());
 					if (data.auctions.size() >= com.cmsj.data.EconomySettings.market().maxAuctions()) {
@@ -100,10 +100,10 @@ public final class EconomyCommands {
 
 		// Admin: confere o que os datapacks montaram (catálogo e settings.json).
 		dispatcher.register(Commands.literal("economia")
-				.requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+				.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
 				.then(Commands.literal("item")
-						.then(Commands.argument("id", StringArgumentType.greedyString())
-								.executes(ctx -> catalogItem(ctx, StringArgumentType.getString(ctx, "id")))))
+						.then(Commands.argument("id", StringArgument.greedyString())
+								.executes(ctx -> catalogItem(ctx, StringArgument.getString(ctx, "id")))))
 				.then(Commands.literal("config").executes(ctx -> {
 					String json = com.cmsj.data.EconomySettings.Values.CODEC
 							.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, com.cmsj.data.EconomySettings.get())
@@ -176,7 +176,7 @@ public final class EconomyCommands {
 		ServerPlayer sender = source.getPlayerOrException();
 		NameAndId target = singleProfile(ctx);
 		// O comando recebe dólares inteiros; a economia guarda centavos.
-		long amount = LongArgumentType.getLong(ctx, "amount") * 100;
+		long amount = LongArgument.getLong(ctx, "amount") * 100;
 		MinecraftServer server = source.getServer();
 
 		Economy.TransferResult result = Economy.transfer(server, sender.getUUID(), target.id(), amount);

@@ -87,8 +87,10 @@ public class ShopBuyScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
-		super.extractRenderState(g, mx, my, delta);
+	public void extractRenderState(GuiGraphicsExtractor g) {
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		super.extractRenderState(g);
 		ui.beginFrame();
 		draw(g, mx, my);
 		ui.endFrame();

@@ -3,7 +3,6 @@ package com.cmsj.client.market;
 import com.cmsj.Lang;
 import com.cmsj.market.MarketEngine;
 import com.cmsj.network.MarketPayloads.ContractRow;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,7 +35,7 @@ public final class ContractHudOverlay {
 		return active;
 	}
 
-	public static void extract(GuiGraphicsExtractor g, DeltaTracker delta) {
+	public static void extract(GuiGraphicsExtractor g) {
 		Minecraft mc = Minecraft.getInstance();
 		List<ContractRow> rows = active;
 		if (rows.isEmpty() || mc.player == null || mc.gui.screen() instanceof MarketScreen) {

@@ -17,5 +17,8 @@ public final class ModTags {
 	/** Itens que nunca entram no mercado, mesmo que estejam no catálogo. */
 	public static final TagKey<Item> NOT_SELLABLE = TagKey.create(Registries.ITEM, CMSJ_economy.id("not_sellable"));
 	/** Pontos de interesse que contam como "vila" no bônus de clientes das lojas. */
+	/** Estruturas onde não dá para comprar terreno (vilas, postos pillager...). */
+	public static final TagKey<net.minecraft.world.level.levelgen.structure.Structure> LAND_BLOCKED =
+			TagKey.create(Registries.STRUCTURE, CMSJ_economy.id("land_blocked"));
 	public static final TagKey<PoiType> VILLAGE_POI = TagKey.create(Registries.POINT_OF_INTEREST_TYPE, CMSJ_economy.id("village_poi"));
 }

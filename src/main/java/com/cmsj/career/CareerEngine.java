@@ -137,7 +137,7 @@ public final class CareerEngine {
 					Lang.say(player, () -> Component.literal("[Carreira] Meta da temporada de " + theme.label() + " concluída! ")
 							.withStyle(ChatFormatting.LIGHT_PURPLE)
 						.append(Component.literal("+" + Economy.format(prize) + Lang.tr(" na conta corrente")).withStyle(ChatFormatting.GOLD)));
-					ding(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE);
+					ding(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value());
 				}
 			}
 		}

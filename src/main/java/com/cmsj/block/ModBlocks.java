@@ -10,7 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 
@@ -21,7 +21,7 @@ public final class ModBlocks {
 
 	public static final Block CAIXA = Registry.register(BuiltInRegistries.BLOCK, CAIXA_KEY,
 			new CaixaBlock(BlockBehaviour.Properties.of().setId(CAIXA_KEY).mapColor(MapColor.METAL)
-					.strength(3.5f, 6.0f).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()));
+					.strength(3.5f, 6.0f).requiresCorrectToolForDrops().sound(BlockSoundSets.METAL).noOcclusion()));
 
 	public static final Item CAIXA_ITEM = Registry.register(BuiltInRegistries.ITEM, CAIXA_ITEM_KEY,
 			new BlockItem(CAIXA, new Item.Properties().setId(CAIXA_ITEM_KEY).useBlockDescriptionPrefix()));

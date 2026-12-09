@@ -124,6 +124,33 @@ public final class EconomySettings {
 		).apply(i, Insurance::new));
 	}
 
+	/**
+	 * Terrenos: um chunk inteiro (toda a altura) por compra. Preço sobe a cada chunk que o jogador já
+	 * tem; o IPTU é cobrado a cada 24 h com o dono online.
+	 */
+	public record Land(long price, double priceGrowth, double refund, long dailyTax, int maxPlots, int graceDays,
+			int structureMargin, int mapRadius, boolean protectExplosions, List<String> dimensions) {
+		static final Land DEFAULT = new Land(15000, 0.20, 0.50, 200, 25, 3, 1, 7, true,
+				List.of("minecraft:overworld", "minecraft:the_nether"));
+		static final Codec<Land> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("price", DEFAULT.price).forGetter(Land::price),
+				Codec.doubleRange(0, 10).optionalFieldOf("price_growth", DEFAULT.priceGrowth).forGetter(Land::priceGrowth),
+				Codec.doubleRange(0, 1).optionalFieldOf("refund", DEFAULT.refund).forGetter(Land::refund),
+				Codec.LONG.optionalFieldOf("daily_tax", DEFAULT.dailyTax).forGetter(Land::dailyTax),
+				Codec.intRange(0, 1000).optionalFieldOf("max_plots", DEFAULT.maxPlots).forGetter(Land::maxPlots),
+				Codec.intRange(0, 365).optionalFieldOf("grace_days", DEFAULT.graceDays).forGetter(Land::graceDays),
+				Codec.intRange(0, 4).optionalFieldOf("structure_margin", DEFAULT.structureMargin).forGetter(Land::structureMargin),
+				Codec.intRange(2, 10).optionalFieldOf("map_radius", DEFAULT.mapRadius).forGetter(Land::mapRadius),
+				Codec.BOOL.optionalFieldOf("protect_explosions", DEFAULT.protectExplosions).forGetter(Land::protectExplosions),
+				Codec.STRING.listOf().optionalFieldOf("dimensions", DEFAULT.dimensions).forGetter(Land::dimensions)
+		).apply(i, Land::new));
+
+		/** Preço do próximo chunk para quem já tem {@code owned}. */
+		public long priceFor(int owned) {
+			return Math.round(price * (1 + priceGrowth * owned));
+		}
+	}
+
 	public record Licenses(long price, int days, double sellBonus, int maxActive) {
 		static final Licenses DEFAULT = new Licenses(5000, 7, 0.10, 2);
 		static final Codec<Licenses> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -135,9 +162,9 @@ public final class EconomySettings {
 	}
 
 	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news,
-			FixedIncome fixedIncome, Insurance insurance, Licenses licenses) {
+			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land) {
 		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT,
-				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT);
+				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT);
 		public static final Codec<Values> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Bank.CODEC.optionalFieldOf("bank", Bank.DEFAULT).forGetter(Values::bank),
 				Market.CODEC.optionalFieldOf("market", Market.DEFAULT).forGetter(Values::market),
@@ -146,7 +173,8 @@ public final class EconomySettings {
 				News.CODEC.optionalFieldOf("news", News.DEFAULT).forGetter(Values::news),
 				FixedIncome.CODEC.optionalFieldOf("fixed_income", FixedIncome.DEFAULT).forGetter(Values::fixedIncome),
 				Insurance.CODEC.optionalFieldOf("insurance", Insurance.DEFAULT).forGetter(Values::insurance),
-				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses)
+				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses),
+				Land.CODEC.optionalFieldOf("land", Land.DEFAULT).forGetter(Values::land)
 		).apply(i, Values::new));
 	}
 
@@ -194,6 +222,10 @@ public final class EconomySettings {
 
 	public static Licenses licenses() {
 		return current.licenses;
+	}
+
+	public static Land land() {
+		return current.land;
 	}
 
 	/** Lê e mescla todas as cópias do arquivo, de baixo para cima na lista de datapacks. */

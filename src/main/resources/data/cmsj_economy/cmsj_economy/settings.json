@@ -76,5 +76,20 @@
     "days": 7,
     "sell_bonus": 0.1,
     "max_active": 2
+  },
+  "land": {
+    "price": 15000,
+    "price_growth": 0.2,
+    "refund": 0.5,
+    "daily_tax": 200,
+    "max_plots": 25,
+    "grace_days": 3,
+    "structure_margin": 1,
+    "map_radius": 7,
+    "protect_explosions": true,
+    "dimensions": [
+      "minecraft:overworld",
+      "minecraft:the_nether"
+    ]
   }
 }

@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Explosões não quebram baús-loja. */
+/** Explosões não quebram baús-loja nem blocos de terreno comprado. */
 @Mixin(ServerExplosion.class)
 public abstract class ShopExplosionMixin {
 	@Shadow
@@ -29,7 +29,7 @@ public abstract class ShopExplosionMixin {
 		}
 		List<BlockPos> kept = new ArrayList<>(positions.size());
 		for (BlockPos pos : positions) {
-			if (!ShopGuard.isShopBlock(level, pos)) {
+			if (!ShopGuard.isShopBlock(level, pos) && !com.cmsj.land.LandGuard.protectedFromExplosion(level, pos)) {
 				kept.add(pos);
 			}
 		}

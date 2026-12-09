@@ -33,6 +33,7 @@ public class CMSJ_economy implements ModInitializer {
 	public void onInitialize() {
 		ModBlocks.register();
 		com.cmsj.career.ShopGuard.register();
+		com.cmsj.land.LandGuard.register(); // depois do ShopGuard: lojas em terreno alheio continuam abrindo
 		com.cmsj.network.ShopPayloads.register();
 		com.cmsj.career.ShopService.register();
 		com.cmsj.news.NewsEngine.register();
@@ -54,12 +55,14 @@ public class CMSJ_economy implements ModInitializer {
 			if (success) {
 				MarketCatalog.load(); // as tags só ficam prontas depois do reload, por isso o catálogo é montado aqui
 				MarketEngine.onCatalogReload(server);
+				com.cmsj.land.LandEngine.clearCache();
 				com.cmsj.data.SettingsSync.sendAll(server);
 				LOGGER.info("Mercado recarregado: {} itens negociáveis.", MarketCatalog.all().size());
 			}
 		});
 		ServerLifecycleEvents.SERVER_STARTING.register(server -> {
 			MarketCatalog.load();
+			MarketEngine.resetClock();
 			ContractEngine.onServerStarting();
 			LOGGER.info("Mercado: {} itens negociáveis.", MarketCatalog.all().size());
 		});
@@ -68,6 +71,7 @@ public class CMSJ_economy implements ModInitializer {
 		MarketEngine.HOURLY_LISTENERS.add(CareerEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(BankEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(AuctionEngine::hourly);
+		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.land.LandEngine::hourly);
 
 		// Morrer com dinheiro no bolso: perde 90%.
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {

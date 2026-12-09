@@ -1,6 +1,6 @@
 # CMSJ Economy
 
-Mod de economia completa para **Minecraft 26.3** (Fabric). O dinheiro tem valor de verdade: os preços sobem e
+Mod de economia completa para **Minecraft 26.4** (Fabric). O dinheiro tem valor de verdade: os preços sobem e
 descem conforme o que os jogadores compram e vendem, eventos mexem no mercado, empresas pagam dividendos e
 cada baú pode virar uma loja.
 
@@ -17,6 +17,7 @@ cada jogador.
 - [Carreira](#carreira)
 - [Banco, empréstimos e ações](#banco-empréstimos-e-ações)
 - [Lojas de baú](#lojas-de-baú)
+- [Terrenos](#terrenos)
 - [Jornal diário](#jornal-diário)
 - [Multiplayer](#multiplayer)
 - [Comandos](#comandos)
@@ -50,6 +51,8 @@ Receita do Caixa
   comida, drops e diversos.
 - **Preços dinâmicos.** Vender muito derruba o preço, e comprar muito faz o preço subir. Com o tempo os preços
   voltam ao normal. Itens baratos são líquidos; itens caros reagem mais rápido.
+- **Tempo do mercado = tempo do mundo.** Cada hora do relógio do jogo é uma hora de mercado. Se todos dormem
+  e a noite é pulada, essas horas também passam: preços, juros, aluguéis, IPTU e eventos andam junto.
 - **Diferença entre compra e venda (spread).** Não dá para lucrar comprando e revendendo na hora.
 - **Itens de progressão** (obsidiana, vara de blaze, diamante...) custam bem mais para comprar do que rendem
   ao vender. Assim o mercado não pula etapas do jogo.
@@ -89,7 +92,7 @@ recompensas, por exemplo:
 
 Depois do nível 50 vem o **prestígio**, com bônus a cada nível.
 
-**Licenças.** Na aba Carreira, compre a licença de uma categoria (minérios, comida, combate...) para vender
+**Licenças.** Na aba Negócios › Licenças, compre a licença de uma categoria (minérios, comida, combate...) para vender
 os itens dela por +10% no mercado durante 7 dias. Dá para ter duas ao mesmo tempo.
 
 ## Banco, empréstimos e ações
@@ -122,6 +125,29 @@ do baú. Para fechar a loja, abra o baú e use **Fechar loja** no painel do dono
 - **Indicador automático.** Um letreiro flutuante mostra o dono e o item em destaque.
 - **Ranking semanal de lojistas.** Os 3 que mais faturam na semana ganham prêmios, e o 1º ganha uma conquista.
 
+## Terrenos
+
+Na aba **Terras** do mercado, um mapa mostra os chunks em volta de você. Clique em um chunk livre e compre.
+Cada terreno é o chunk inteiro, do fundo do mundo até o céu. Tudo é feito pela tela, sem comandos.
+
+- **Proteção.** Só o dono e os amigos dele quebram, colocam, abrem baús, usam baldes e mexem em animais,
+  molduras e suportes de armadura. Explosões não destroem blocos do terreno. Lojas, o Caixa e sinos continuam
+  abertos para visitantes.
+- **Amigos.** Em **Meus terrenos**, digite o nome de um jogador online e clique em Adicionar. Ele passa a
+  construir em todos os seus terrenos.
+- **Preço.** O primeiro chunk custa $150 e cada um a mais custa 20% a mais. Vender devolve 50% do que foi
+  pago, na conta.
+- **IPTU.** $2 por terreno a cada 24 horas com você online, cobrados da conta e, se faltar, do bolso. Sem
+  dinheiro, vira dívida; depois de 3 cobranças sem pagar, o terreno mais novo é perdido.
+- **Estruturas.** Não dá para comprar vilas, postos pillager, mansões, templos, cabanas de bruxa, iglus,
+  monumentos e portais em ruínas, nem o chunk em volta deles. Estruturas no subsolo (minas abandonadas,
+  ancient city, fortalezas) não bloqueiam.
+- **Admin.** Um operador vê o botão **Liberar terreno** ao escolher o terreno de outro jogador no mapa. O dono
+  recebe a devolução normal.
+- **Borda.** Ligando o botão **Bordas** da aba Mapa (vem desligado), uma cerca de partículas marca a divisa
+  dos terrenos a até 14 blocos de você: verde no seu, azul no de amigo, vermelho no de outro.
+- Ao entrar no terreno de alguém, a barra de ação mostra de quem é.
+
 ## Jornal diário
 
 A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no mercado.
@@ -140,7 +166,7 @@ A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no m
 ## Multiplayer
 
 - O quadro de contratos cresce com o número de jogadores online.
-- Prazos de contratos e juros de empréstimos só correm enquanto o dono está online.
+- Prazos de contratos, juros de empréstimos e o IPTU dos terrenos só correm enquanto o dono está online.
 - Jogadores compram uns dos outros pelas lojas de baú.
 - Ranking semanal e jornal compartilhados por todos.
 
@@ -174,7 +200,8 @@ Quase tudo pode ser ajustado por datapack, sem recompilar. Os dados são relidos
   - tamanho do quadro de contratos;
   - prêmios do ranking;
   - preços do jornal;
-  - prazos e taxas da renda fixa, planos de seguro e licenças.
+  - prazos e taxas da renda fixa, planos de seguro e licenças;
+  - preço, IPTU, limite e dimensões dos terrenos.
 
   Cada datapack traz só o que quer mudar.
 - **Tags:**
@@ -186,7 +213,7 @@ Guia completo com exemplos: **[docs/datapacks.md](docs/datapacks.md)**.
 
 ## Instalação
 
-1. Instale o [Fabric Loader](https://fabricmc.net/use/) **0.20.1 ou mais novo** para Minecraft **26.3**.
+1. Instale o [Fabric Loader](https://fabricmc.net/use/) **0.20.1 ou mais novo** para Minecraft **26.4**.
 2. Coloque na pasta `mods` o `.jar` do CMSJ Economy e o [Fabric API](https://modrinth.com/mod/fabric-api).
 3. É preciso ter **Java 25 ou mais novo**.
 

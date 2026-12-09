@@ -87,6 +87,14 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | insurance | `plans` | $500 por $3/dia, $5.000 por $20/dia | Planos: `[{ "coverage": 50000, "daily_price": 300 }]` (até 3) |
 | licenses | `price` / `days` | 5000 / 7 | Preço e duração de uma licença |
 | licenses | `sell_bonus` / `max_active` | 0.1 / 2 | Bônus na venda da categoria e licenças ao mesmo tempo |
+| land | `price` / `price_growth` | 15000 / 0.2 | Preço do primeiro chunk e quanto cada chunk a mais encarece (+20% por chunk que já tem) |
+| land | `refund` | 0.5 | Fração do preço devolvida ao vender |
+| land | `daily_tax` | 200 | IPTU por terreno a cada 24 h com o dono online |
+| land | `max_plots` / `grace_days` | 25 / 3 | Terrenos por jogador e cobranças sem pagar antes de perder um terreno |
+| land | `structure_margin` | 1 | Chunks de folga em volta das estruturas bloqueadas (0 = só o chunk delas) |
+| land | `map_radius` | 7 | Raio do mapa da aba Terras (7 = 15×15 chunks); também é a distância máxima para comprar |
+| land | `protect_explosions` | true | Explosões não quebram blocos de terreno comprado |
+| land | `dimensions` | superfície e Nether | Dimensões onde se compra terreno: `["minecraft:overworld"]` |
 
 Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor. Listas como `terms`,
 `plans` e `ranking_prizes` são trocadas inteiras: traga a lista completa que quiser.
@@ -137,6 +145,7 @@ e revendendo na hora.
 | `cmsj_economy:shop_containers` | bloco | baú, baú com armadilha, barril, baús de cobre | Blocos que podem virar loja. Blocos de outros mods precisam guardar 27 itens ou mais. |
 | `cmsj_economy:not_sellable` | item | vazia | Itens que nunca entram no mercado, mesmo que estejam no catálogo. |
 | `cmsj_economy:village_poi` | ponto de interesse | `minecraft:meeting` (sino) | O que conta como vila no bônus de clientes. |
+| `cmsj_economy:land_blocked` | estrutura (`worldgen/structure`) | vilas, posto pillager, mansão, templos, cabana de bruxa, iglu, monumento, portal em ruínas | Estruturas onde não dá para comprar terreno. Estruturas fora da lista (minas, ancient city) ficam liberadas. |
 
 Exemplo, `data/cmsj_economy/tags/item/not_sellable.json`:
 

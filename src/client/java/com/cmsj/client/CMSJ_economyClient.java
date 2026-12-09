@@ -52,10 +52,8 @@ public class CMSJ_economyClient implements ClientModInitializer {
 
 		// Telas do baú-loja.
 		com.cmsj.client.shop.ShopCreateButton.register();
-		net.minecraft.client.gui.screens.MenuScreens.register(com.cmsj.career.ShopService.SHOP_3,
-				com.cmsj.client.shop.ShopOwnerScreen::new);
-		net.minecraft.client.gui.screens.MenuScreens.register(com.cmsj.career.ShopService.SHOP_6,
-				com.cmsj.client.shop.ShopOwnerScreen::new);
+		registerShopScreen(com.cmsj.career.ShopService.SHOP_3);
+		registerShopScreen(com.cmsj.career.ShopService.SHOP_6);
 		ClientPlayNetworking.registerGlobalReceiver(com.cmsj.network.ShopPayloads.Panel.TYPE, (payload, context) ->
 				com.cmsj.client.shop.ShopOwnerScreen.onPanel(payload));
 		ClientPlayNetworking.registerGlobalReceiver(com.cmsj.network.ShopPayloads.BuyView.TYPE, (payload, context) ->
@@ -70,5 +68,17 @@ public class CMSJ_economyClient implements ClientModInitializer {
 				client.gui.setScreen(new MarketScreen(payload));
 			}
 		});
+	}
+
+	/** Desde o 26.4 as telas de menu ficam num registro do cliente (BuiltInClientRegistries.MENU_SCREEN). */
+	private static void registerShopScreen(net.minecraft.world.inventory.MenuType<net.minecraft.world.inventory.ChestMenu> type) {
+		net.minecraft.client.gui.screens.MenuScreens.ScreenConstructor<net.minecraft.world.inventory.ChestMenu,
+				com.cmsj.client.shop.ShopOwnerScreen> ctor = (menu, inventory, title) -> {
+			// O lambda captura `type` de propósito: o registro recusa a mesma instância em duas chaves.
+			assert menu.getType() == type;
+			return new com.cmsj.client.shop.ShopOwnerScreen(menu, inventory, title);
+		};
+		net.minecraft.core.Registry.register(net.minecraft.client.core.registries.BuiltInClientRegistries.MENU_SCREEN,
+				net.minecraft.core.registries.BuiltInRegistries.MENU.getKey(type), ctor);
 	}
 }

@@ -31,6 +31,7 @@ public final class MarketNetworking {
 		ServerPlayNetworking.registerGlobalReceiver(MarketPayloads.RequestMarket.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> sendSnapshot(context.player(), payload.open())));
 		registerBank();
+		LandPayloads.registerServer();
 
 		ServerPlayNetworking.registerGlobalReceiver(MarketPayloads.Trade.TYPE, (payload, context) -> Lang.run(context.player(), () -> {
 			ServerPlayer player = context.player();
@@ -97,6 +98,11 @@ public final class MarketNetworking {
 			};
 			send(player, false, result.success() ? 1 : 2, result.message());
 		}));
+	}
+
+	/** Resposta a um pedido da tela: snapshot novo com a mensagem de sucesso ou erro. */
+	static void reply(ServerPlayer player, boolean success, String message) {
+		send(player, false, success ? 1 : 2, message);
 	}
 
 	public static void sendSnapshot(ServerPlayer player, boolean open) {
@@ -203,7 +209,7 @@ public final class MarketNetworking {
 		ServerPlayNetworking.send(player, new MarketPayloads.Snapshot(open,
 				Economy.getBalance(server, player.getUUID()), data.totalHours, data.hourTicks,
 				messageKind, message, items, events, offers, contractView, careerView, bankView(server, player),
-				companies(server, player), auctions(server, player), tab));
+				companies(server, player), auctions(server, player), tab, LandPayloads.view(player)));
 		checkAdvancements(server, player, profile.level(), contracts);
 	}
 

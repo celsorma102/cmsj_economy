@@ -21,6 +21,7 @@ public final class MarketPayloads {
 		PayloadTypeRegistry.serverboundPlay().register(BankRequest.TYPE, BankRequest.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Snapshot.TYPE, Snapshot.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ContractHud.TYPE, ContractHud.CODEC);
+		LandPayloads.register();
 	}
 
 	/** Cliente pede os dados do mercado (ao abrir a tela pela tecla). */
@@ -164,7 +165,7 @@ public final class MarketPayloads {
 	 */
 	public record Snapshot(boolean open, long balance, long totalHours, int hourTicks, int messageKind, String message,
 			List<ItemRow> items, List<EventRow> events, List<OfferRow> offers, ContractView contracts, CareerView career,
-			BankView bank, List<CompanyRow> companies, List<AuctionRow> auctions, int tab)
+			BankView bank, List<CompanyRow> companies, List<AuctionRow> auctions, int tab, LandPayloads.LandView land)
 			implements CustomPacketPayload {
 		public static final Type<Snapshot> TYPE = new Type<>(CMSJ_economy.id("market_snapshot"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC =
@@ -191,6 +192,7 @@ public final class MarketPayloads {
 			buf.writeVarInt(auctions.size());
 			auctions.forEach(a -> a.write(buf));
 			buf.writeVarInt(tab);
+			land.write(buf);
 		}
 
 		private static Snapshot read(RegistryFriendlyByteBuf buf) {
@@ -229,7 +231,7 @@ public final class MarketPayloads {
 				auctions.add(AuctionRow.read(buf));
 			}
 			return new Snapshot(open, balance, hours, hourTicks, kind, message, items, events, offers, contracts, career,
-					bank, companies, auctions, buf.readVarInt());
+					bank, companies, auctions, buf.readVarInt(), LandPayloads.LandView.read(buf));
 		}
 
 		@Override

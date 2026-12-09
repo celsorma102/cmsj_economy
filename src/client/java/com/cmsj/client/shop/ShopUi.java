@@ -54,7 +54,7 @@ public final class ShopUi {
 		List<Hotspot> current = hotspots;
 		for (int i = current.size() - 1; i >= 0; i--) {
 			if (current.get(i).contains(mx, my)) {
-				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0f));
+				Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
 				current.get(i).action().run();
 				return true;
 			}

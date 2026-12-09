@@ -1,6 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "cmsj_economy:block/caixa"
+    "model": "cmsj_economy:item/caixa"
   }
 }

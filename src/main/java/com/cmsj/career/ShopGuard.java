@@ -155,7 +155,7 @@ public final class ShopGuard {
 	}
 
 	public static boolean isOperator(ServerPlayer player) {
-		return Commands.hasPermission(Commands.LEVEL_GAMEMASTERS).test(player.createCommandSourceStack());
+		return Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(player.createCommandSourceStack());
 	}
 
 	/** Esse bloco é o baú (ou barril) de uma loja? */

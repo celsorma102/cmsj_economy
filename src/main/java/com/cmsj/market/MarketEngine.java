@@ -169,15 +169,36 @@ public final class MarketEngine {
 
 	// ------------------------------------------------------------------ tempo
 
-	/** Chamado a cada tick do servidor. */
+	/** Último valor visto do relógio do mundo (não é salvo: só serve para medir o quanto ele andou). */
+	private static long lastClock = Long.MIN_VALUE;
+	/** Maior salto de relógio aceito de uma vez (um /time add enorme não vira semanas de mercado). */
+	private static final long MAX_CLOCK_JUMP = 7L * 24 * TICKS_PER_HOUR;
+
+	/**
+	 * Chamado a cada tick do servidor. O mercado segue o relógio do mundo: se todos dormem e a noite é
+	 * pulada, as horas puladas também passam no mercado (uma por tick, para não travar o servidor).
+	 * Se o ciclo de dia estiver parado (doDaylightCycle desligado), o mercado anda no ritmo normal.
+	 */
 	public static void tick(MinecraftServer server) {
 		MarketData data = data(server);
-		if (++data.hourTicks >= TICKS_PER_HOUR) {
-			data.hourTicks = 0;
+		long clock = server.overworld().getOverworldClockTime();
+		long elapsed = lastClock == Long.MIN_VALUE ? 1 : clock - lastClock;
+		lastClock = clock;
+		if (elapsed <= 0) {
+			elapsed = 1; // relógio parado ou voltado para trás (/time set): segue o ritmo normal
+		}
+		data.hourTicks = (int) Math.min((long) data.hourTicks + Math.min(elapsed, MAX_CLOCK_JUMP), Integer.MAX_VALUE);
+		if (data.hourTicks >= TICKS_PER_HOUR) {
+			data.hourTicks -= TICKS_PER_HOUR;
 			advanceHour(server, data, true);
 			data.markDirty();
 			HOURLY_LISTENERS.forEach(listener -> listener.accept(server));
 		}
+	}
+
+	/** Esquece o relógio ao trocar de mundo (no single player o servidor é recriado). */
+	public static void resetClock() {
+		lastClock = Long.MIN_VALUE;
 	}
 
 	/** Mundo novo: simula dois dias de mercado para os gráficos já começarem com histórico. */

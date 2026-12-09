@@ -1,0 +1,153 @@
+package com.cmsj.land;
+
+import com.cmsj.CMSJ_economy;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** Terrenos comprados, salvos em {@code <mundo>/data/cmsj_economy/land.dat}. */
+public class LandData extends SavedData {
+
+	/** Um chunk comprado (toda a altura). */
+	public static final class Plot {
+		static final Codec<Plot> CODEC = RecordCodecBuilder.create(i -> i.group(
+				UUIDUtil.STRING_CODEC.fieldOf("owner").forGetter(p -> p.owner),
+				Codec.STRING.optionalFieldOf("owner_name", "?").forGetter(p -> p.ownerName),
+				Codec.STRING.fieldOf("dimension").forGetter(p -> p.dimension),
+				Codec.INT.fieldOf("x").forGetter(p -> p.x),
+				Codec.INT.fieldOf("z").forGetter(p -> p.z),
+				Codec.LONG.optionalFieldOf("paid", 0L).forGetter(p -> p.paid),
+				Codec.LONG.optionalFieldOf("bought_at", 0L).forGetter(p -> p.boughtAt)
+		).apply(i, Plot::new));
+
+		public final UUID owner;
+		public String ownerName;
+		public final String dimension;
+		public final int x;
+		public final int z;
+		/** Quanto foi pago (a venda devolve uma parte disso). */
+		public final long paid;
+		/** Hora do mercado da compra (o mais novo é o primeiro a ser perdido por IPTU atrasado). */
+		public final long boughtAt;
+
+		public Plot(UUID owner, String ownerName, String dimension, int x, int z, long paid, long boughtAt) {
+			this.owner = owner;
+			this.ownerName = ownerName;
+			this.dimension = dimension;
+			this.x = x;
+			this.z = z;
+			this.paid = paid;
+			this.boughtAt = boughtAt;
+		}
+
+		String key() {
+			return LandData.key(dimension, x, z);
+		}
+	}
+
+	/** Dados de quem tem terreno: IPTU e amigos. */
+	public static final class Owner {
+		static final Codec<Owner> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("owed", 0L).forGetter(o -> o.owed),
+				Codec.INT.optionalFieldOf("overdue_days", 0).forGetter(o -> o.overdueDays),
+				Codec.INT.optionalFieldOf("hours_to_tax", 24).forGetter(o -> o.hoursToTax),
+				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.STRING).optionalFieldOf("trusted", Map.of()).forGetter(o -> o.trusted)
+		).apply(i, Owner::new));
+
+		/** IPTU que não deu para cobrar. */
+		public long owed;
+		/** Cobranças seguidas que falharam. */
+		public int overdueDays;
+		/** Horas online até a próxima cobrança. */
+		public int hoursToTax;
+		/** Amigos que podem construir em todos os terrenos do dono (UUID → nome). */
+		public final Map<UUID, String> trusted;
+
+		public Owner(long owed, int overdueDays, int hoursToTax, Map<UUID, String> trusted) {
+			this.owed = owed;
+			this.overdueDays = overdueDays;
+			this.hoursToTax = hoursToTax;
+			this.trusted = new LinkedHashMap<>(trusted);
+		}
+	}
+
+	private static final Codec<LandData> CODEC = RecordCodecBuilder.create(i -> i.group(
+			Plot.CODEC.listOf().optionalFieldOf("plots", List.of()).forGetter(d -> new ArrayList<>(d.plots.values())),
+			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Owner.CODEC).optionalFieldOf("owners", Map.of()).forGetter(d -> d.owners),
+			UUIDUtil.STRING_CODEC.listOf().optionalFieldOf("show_borders", List.of()).forGetter(d -> List.copyOf(d.showBorders))
+	).apply(i, LandData::new));
+
+	public static final SavedDataType<LandData> TYPE = new SavedDataType<>(
+			CMSJ_economy.id("land"),
+			LandData::new,
+			CODEC,
+			null
+	);
+
+	/** "dimensão|x|z" → terreno. */
+	final Map<String, Plot> plots = new LinkedHashMap<>();
+	final Map<UUID, Owner> owners;
+	/** Jogadores que ligaram a borda de partículas (desligada por padrão). */
+	public final java.util.Set<UUID> showBorders;
+
+	public LandData() {
+		this(List.of(), Map.of(), List.of());
+	}
+
+	private LandData(List<Plot> plots, Map<UUID, Owner> owners, List<UUID> showBorders) {
+		this.showBorders = new java.util.HashSet<>(showBorders);
+		for (Plot plot : plots) {
+			this.plots.put(plot.key(), plot);
+		}
+		this.owners = new HashMap<>(owners);
+	}
+
+	static String key(String dimension, int x, int z) {
+		return dimension + "|" + x + "|" + z;
+	}
+
+	public Plot at(String dimension, int x, int z) {
+		return plots.get(key(dimension, x, z));
+	}
+
+	public List<Plot> plotsOf(UUID owner) {
+		List<Plot> list = new ArrayList<>();
+		for (Plot plot : plots.values()) {
+			if (plot.owner.equals(owner)) {
+				list.add(plot);
+			}
+		}
+		return list;
+	}
+
+	public Owner owner(UUID player) {
+		return owners.computeIfAbsent(player, k -> new Owner(0, 0, 24, Map.of()));
+	}
+
+	public Owner ownerOrNull(UUID player) {
+		return owners.get(player);
+	}
+
+	void add(Plot plot) {
+		plots.put(plot.key(), plot);
+		setDirty();
+	}
+
+	void remove(Plot plot) {
+		plots.remove(plot.key());
+		setDirty();
+	}
+
+	public void markDirty() {
+		setDirty();
+	}
+}

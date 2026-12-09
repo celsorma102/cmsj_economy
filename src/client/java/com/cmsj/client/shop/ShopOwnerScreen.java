@@ -7,9 +7,13 @@ import com.cmsj.economy.Economy;
 import com.cmsj.network.ShopPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -66,15 +70,48 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		leftPos += (PW + GAP) / 2;
 		px = leftPos - PW - GAP;
 		py = topPos + (imageHeight - PH) / 2;
+		updateScreenPositions(); // os slots (widgets no 26.4) acompanham o baú deslocado
+	}
+
+	/** Slots com tooltip próprio: preço, margem e aviso de item que o mercado não compra. */
+	@Override
+	protected void updateSlotWidgets() {
+		Minecraft mc = Minecraft.getInstance();
+		SlotWidget.TooltipProvider tooltips = new SlotWidget.TooltipProvider.WithDefaultFilledSlot(mc) {
+			@Override
+			public Tooltip forFilledSlot(Slot slot, ItemStack stack) {
+				if (!isShopSlot(slot)) {
+					return super.forFilledSlot(slot, stack);
+				}
+				List<Component> lines = new ArrayList<>(Screen.getTooltipFromItem(mc, stack));
+				addShopLines(lines, stack);
+				return Tooltip.createForItem(lines, stack);
+			}
+		};
+		List<SlotWidget> widgets = new ArrayList<>();
+		for (Slot slot : menu.slots) {
+			widgets.add(new SlotWidget(slot, mc, imageWidth, leftPos, topPos, tooltips));
+		}
+		setSlotWidgets(widgets);
 	}
 
 	@Override
-	public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float delta) {
-		super.extractBackground(g, mx, my, delta);
+	public void extractBackground(GuiGraphicsExtractor g) {
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		super.extractBackground(g);
 		// Fundo de baú desenhado aqui (o da tela de baú comum fica sempre no centro e não acompanharia o painel).
 		int rows = menu.getRowCount();
-		g.blit(RenderPipelines.GUI_TEXTURED, CHEST_BG, leftPos, topPos, 0, 0, imageWidth, rows * 18 + 17, 256, 256);
-		g.blit(RenderPipelines.GUI_TEXTURED, CHEST_BG, leftPos, topPos + rows * 18 + 17, 0, 126, imageWidth, 96, 256, 256);
+		g.blit(GuiPipeline.TEXTURED, CHEST_BG, leftPos, topPos, 0, 0, imageWidth, rows * 18 + 17, 256, 256);
+		g.blit(GuiPipeline.TEXTURED, CHEST_BG, leftPos, topPos + rows * 18 + 17, 0, 126, imageWidth, 96, 256, 256);
+		// Fundo vermelho atrás dos itens que o mercado não compra.
+		for (Slot slot : menu.slots) {
+			if (isShopSlot(slot) && slot.hasItem() && !ShopService.sellable(slot.getItem())) {
+				int sx = leftPos + slot.x;
+				int sy = topPos + slot.y;
+				g.fill(sx, sy, sx + 16, sy + 16, 0x90E5534B);
+			}
+		}
 		ui.beginFrame();
 		drawPanel(g, mx, my);
 		ui.endFrame();
@@ -282,33 +319,30 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		return slot.index < menu.getRowCount() * 9;
 	}
 
+	/** Marquinha no canto dos itens com margem própria (a cor diz qual). */
 	@Override
-	protected void extractSlot(GuiGraphicsExtractor g, Slot slot, int mx, int my) {
-		if (isShopSlot(slot) && slot.hasItem() && !ShopService.sellable(slot.getItem())) {
-			g.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0x90E5534B);
-		}
-		super.extractSlot(g, slot, mx, my);
-		// Marquinha no canto: item com margem própria (a cor diz qual).
-		if (isShopSlot(slot) && slot.hasItem()) {
+	protected void extractSlots(GuiGraphicsExtractor g) {
+		super.extractSlots(g);
+		for (Slot slot : menu.slots) {
+			if (!isShopSlot(slot) || !slot.hasItem()) {
+				continue;
+			}
 			ShopPayloads.PriceRow row = prices.get(BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString());
 			if (row != null && row.itemMargin() >= 0) {
+				int sx = leftPos + slot.x;
+				int sy = topPos + slot.y;
 				int color = MARGIN_COLORS[Math.clamp(row.itemMargin(), 0, MARGIN_COLORS.length - 1)];
-				g.fill(slot.x - 1, slot.y - 1, slot.x + 4, slot.y + 4, 0xFF000000);
-				g.fill(slot.x, slot.y, slot.x + 3, slot.y + 3, color);
+				g.fill(sx - 1, sy - 1, sx + 4, sy + 4, 0xFF000000);
+				g.fill(sx, sy, sx + 3, sy + 3, color);
 			}
 		}
 	}
 
-	@Override
-	protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
-		List<Component> lines = new ArrayList<>(super.getTooltipFromContainerItem(stack));
-		if (hoveredSlot == null || !isShopSlot(hoveredSlot)) {
-			return lines;
-		}
+	private void addShopLines(List<Component> lines, ItemStack stack) {
 		if (!ShopService.sellable(stack)) {
 			lines.add(Component.literal(Lang.t("Não vende: o mercado não compra esse item", "Won't sell: the market doesn't buy this"))
 					.withColor(C_RED));
-			return lines;
+			return;
 		}
 		ShopPayloads.PriceRow row = prices.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 		if (row != null) {
@@ -326,12 +360,13 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 			lines.add(Component.literal(m).withColor(row.itemMargin() >= 0 ? C_BLUE : C_MUTED));
 			lines.add(Component.literal(Lang.t("Role o mouse aqui para mudar", "Scroll here to change it")).withColor(C_DISABLED));
 		}
-		return lines;
 	}
 
 	/** Rolar sobre um item do baú troca a margem dele: padrão → 0% → +10% → +25% → +50%. */
 	@Override
 	public boolean mouseScrolled(double mx, double my, double sx, double sy) {
+		SlotWidget hoveredWidget = getHoveredSlot();
+		Slot hoveredSlot = hoveredWidget == null ? null : hoveredWidget.slot();
 		if (hoveredSlot != null && isShopSlot(hoveredSlot) && hoveredSlot.hasItem() && panel != null
 				&& ShopService.sellable(hoveredSlot.getItem()) && sy != 0) {
 			String id = BuiltInRegistries.ITEM.getKey(hoveredSlot.getItem().getItem()).toString();
@@ -358,7 +393,7 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 	}
 
 	@Override
-	protected boolean hasClickedOutside(double mx, double my, int left, int top) {
-		return !inside(mx, my, px, py, PW, PH) && super.hasClickedOutside(mx, my, left, top);
+	protected boolean hasClickedOutside(double mx, double my) {
+		return !inside(mx, my, px, py, PW, PH) && super.hasClickedOutside(mx, my);
 	}
 }
