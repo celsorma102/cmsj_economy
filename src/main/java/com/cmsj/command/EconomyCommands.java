@@ -30,50 +30,56 @@ public final class EconomyCommands {
 	private EconomyCommands() {
 	}
 
+	/** Roda o comando no idioma de quem digitou (console: português). */
+	private static com.mojang.brigadier.Command<CommandSourceStack> localized(
+			com.mojang.brigadier.Command<CommandSourceStack> command) {
+		return ctx -> Lang.asChecked(ctx.getSource().getPlayer(), () -> command.run(ctx));
+	}
+
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
 		dispatcher.register(Commands.literal("balance")
-				.executes(EconomyCommands::balanceSelf)
+				.executes(localized(EconomyCommands::balanceSelf))
 				.then(Commands.argument("player", GameProfileArgument.gameProfile())
-						.executes(EconomyCommands::balanceOther)));
+						.executes(localized(EconomyCommands::balanceOther))));
 
 		dispatcher.register(Commands.literal("pay")
 				.then(Commands.argument("player", GameProfileArgument.gameProfile())
 						.then(Commands.argument("amount", LongArgument.longArg(1, Long.MAX_VALUE / 100))
-								.executes(EconomyCommands::pay))));
+								.executes(localized(EconomyCommands::pay)))));
 
 		for (String name : new String[]{"mercado", "market"}) {
 			dispatcher.register(Commands.literal(name)
-					.executes(ctx -> {
+					.executes(localized(ctx -> {
 						ServerPlayer player = ctx.getSource().getPlayerOrException();
 						Lang.run(player, () -> MarketNetworking.sendSnapshot(player, true));
 						return 1;
-					}));
+					})));
 		}
 
 		// Jornal do dia.
 		for (String name : new String[] {"jornal", "news"}) {
 			dispatcher.register(Commands.literal(name)
-					.executes(ctx -> {
+					.executes(localized(ctx -> {
 						com.cmsj.news.NewsEngine.open(ctx.getSource().getPlayerOrException());
 						return 1;
-					})
+					}))
 					// Admin: fecha a edição agora (começa o evento do boato, se for verdadeiro, e sorteia outro).
 					.then(Commands.literal("novaedicao")
 							.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-							.executes(ctx -> {
+							.executes(localized(ctx -> {
 								var server = ctx.getSource().getServer();
 								com.cmsj.news.NewsEngine.newDay(server, com.cmsj.market.MarketEngine.data(server), true);
 								var news = com.cmsj.news.NewsEngine.data(server);
-								ctx.getSource().sendSuccess(() -> Component.literal("Nova edição: dia " + news.edition.day()
-										+ " • boato: " + (news.rumorEvent.isEmpty() ? "nenhum" : news.rumorEvent
-										+ (news.rumorTrue ? " (verdadeiro)" : " (falso)"))), true);
+								ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("Nova edição: dia ", "New edition: day ") + news.edition.day()
+										+ Lang.t(" • boato: ", " • rumor: ") + (news.rumorEvent.isEmpty() ? Lang.t("nenhum", "none") : news.rumorEvent
+										+ (news.rumorTrue ? Lang.t(" (verdadeiro)", " (true)") : Lang.t(" (falso)", " (false)")))), true);
 								return 1;
-							})));
+							}))));
 		}
 
 		// Ranking semanal de lojistas.
 		for (String name : new String[] {"lojas", "shops"}) {
-			dispatcher.register(Commands.literal(name).executes(ctx -> {
+			dispatcher.register(Commands.literal(name).executes(localized(ctx -> {
 				ServerPlayer player = ctx.getSource().getPlayer();
 				java.util.UUID viewer = player == null ? new java.util.UUID(0, 0) : player.getUUID();
 				var lines = com.cmsj.Lang.as(player, () ->
@@ -82,43 +88,44 @@ public final class EconomyCommands {
 					ctx.getSource().sendSuccess(() -> line, false);
 				}
 				return 1;
-			}));
+			})));
 		}
 
 		// Admin: abre um leilão agora (para testar).
 		dispatcher.register(Commands.literal("leilao")
 				.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
-				.executes(ctx -> {
+				.executes(localized(ctx -> {
 					var data = AuctionEngine.data(ctx.getSource().getServer());
 					if (data.auctions.size() >= com.cmsj.data.EconomySettings.market().maxAuctions()) {
-						ctx.getSource().sendFailure(Component.literal("Já há " + com.cmsj.data.EconomySettings.market().maxAuctions() + " leilões abertos."));
+						ctx.getSource().sendFailure(Component.literal(Lang.t("Já há " + com.cmsj.data.EconomySettings.market().maxAuctions() + " leilões abertos.",
+								"There are already " + com.cmsj.data.EconomySettings.market().maxAuctions() + " open auctions.")));
 						return 0;
 					}
 					AuctionEngine.start(ctx.getSource().getServer(), data);
 					return 1;
-				}));
+				})));
 
 		// Admin: confere o que os datapacks montaram (catálogo e settings.json).
 		dispatcher.register(Commands.literal("economia")
 				.requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)))
 				.then(Commands.literal("item")
 						.then(Commands.argument("id", StringArgument.greedyString())
-								.executes(ctx -> catalogItem(ctx, StringArgument.getString(ctx, "id")))))
-				.then(Commands.literal("config").executes(ctx -> {
+								.executes(localized(ctx -> catalogItem(ctx, StringArgument.getString(ctx, "id"))))))
+				.then(Commands.literal("config").executes(localized(ctx -> {
 					String json = com.cmsj.data.EconomySettings.Values.CODEC
 							.encodeStart(com.mojang.serialization.JsonOps.INSTANCE, com.cmsj.data.EconomySettings.get())
 							.result().map(Object::toString).orElse("?");
 					ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("settings.json (só o que difere do padrão): ",
 							"settings.json (only what differs from default): ")).append(Component.literal(json).withStyle(ChatFormatting.GRAY)), false);
 					return 1;
-				}))
-				.then(Commands.literal("catalogo").executes(ctx -> {
+				})))
+				.then(Commands.literal("catalogo").executes(localized(ctx -> {
 					int total = MarketCatalog.all().size();
 					ctx.getSource().sendSuccess(() -> Component.literal(Lang.t("Catálogo: " + total + " itens negociáveis.",
 							"Catalog: " + total + " tradeable items.")), false);
 					return total;
-				}))
-				.then(Commands.literal("eventos").executes(EconomyCommands::seasonal)));
+				})))
+				.then(Commands.literal("eventos").executes(localized(EconomyCommands::seasonal))));
 	}
 
 	/** Lista os eventos sazonais dos datapacks e quando cada um acontece. */
@@ -156,9 +163,9 @@ public final class EconomyCommands {
 		ServerPlayer player = ctx.getSource().getPlayerOrException();
 		long balance = Economy.getBalance(ctx.getSource().getServer(), player.getUUID());
 		long account = BankEngine.account(ctx.getSource().getServer(), player.getUUID());
-		ctx.getSource().sendSuccess(() -> Component.literal("No bolso: ")
+		ctx.getSource().sendSuccess(() -> Component.literal(Lang.tr("No bolso: "))
 				.append(money(balance))
-				.append(Component.literal(" • Conta corrente: "))
+				.append(Component.literal(Lang.tr(" • Conta corrente: ")))
 				.append(money(account)), false);
 		return (int) Math.min(balance / 100, Integer.MAX_VALUE);
 	}
@@ -166,7 +173,7 @@ public final class EconomyCommands {
 	private static int balanceOther(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
 		NameAndId target = singleProfile(ctx);
 		long balance = Economy.getBalance(ctx.getSource().getServer(), target.id());
-		ctx.getSource().sendSuccess(() -> Component.literal("Saldo de " + target.name() + ": ")
+		ctx.getSource().sendSuccess(() -> Component.literal(Lang.tr("Saldo de ") + target.name() + ": ")
 				.append(money(balance)), false);
 		return (int) Math.min(balance / 100, Integer.MAX_VALUE);
 	}

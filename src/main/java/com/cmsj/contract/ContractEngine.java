@@ -164,7 +164,7 @@ public final class ContractEngine {
 					int penalty = failPenalty(contract);
 					changeReputation(server, data, uuid, -penalty);
 					if (player != null) {
-						Lang.say(player, () -> Component.literal("[Contrato] Prazo esgotado: ").withStyle(ChatFormatting.RED)
+						Lang.say(player, () -> Component.literal(Lang.tr("[Contrato] Prazo esgotado: ")).withStyle(ChatFormatting.RED)
 								.append(Component.literal(describe(contract)).withStyle(ChatFormatting.WHITE))
 								.append(Component.literal(" (-" + penalty + Lang.tr(" reputação)")).withStyle(ChatFormatting.RED)));
 						ding(player, SoundEvents.VILLAGER_NO);
@@ -172,7 +172,7 @@ public final class ContractEngine {
 				} else if (contract.hoursLeft <= WARN_HOURS && !contract.warned) {
 					contract.warned = true;
 					if (player != null) {
-						Lang.say(player, () -> Component.literal("[Contrato] Faltam " + contract.hoursLeft + "h para entregar ")
+						Lang.say(player, () -> Component.literal(Lang.tr("[Contrato] Faltam ") + contract.hoursLeft + Lang.tr("h para entregar "))
 								.withStyle(ChatFormatting.GOLD)
 								.append(Component.literal(describe(contract)).withStyle(ChatFormatting.WHITE)));
 					}
@@ -306,7 +306,7 @@ public final class ContractEngine {
 				24, 48 + 24 * tier, tier, Lang.tr("Caravana de ") + NAMES[RANDOM.nextInt(NAMES.length)], false, false, true);
 		data.board.add(contract);
 		data.markDirty();
-		Lang.say(target, () -> Component.literal("[Caravana] ").withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
+		Lang.say(target, () -> Component.literal(Lang.tr("[Caravana] ")).withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD)
 				.append(Component.literal(contract.giver + Lang.tr(" chegou pedindo ") + describe(contract) + Lang.tr(" por ")
 						+ Economy.format(rewardCents) + Lang.tr(". Fica no quadro por 24h.")).withStyle(ChatFormatting.WHITE)));
 	}
@@ -455,7 +455,7 @@ public final class ContractEngine {
 
 		if (after != before) {
 			ding(player, SoundEvents.PLAYER_LEVELUP);
-			Lang.say(player, () -> Component.literal("[Reputação] Agora você é ").withStyle(ChatFormatting.GOLD)
+			Lang.say(player, () -> Component.literal(Lang.tr("[Reputação] Agora você é ")).withStyle(ChatFormatting.GOLD)
 					.append(Component.literal(after.label()).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
 					.append(Component.literal(": " + after.slots + Lang.tr(" contratos ao mesmo tempo, dificuldade até ")
 							+ after.maxTier + " e " + after.discountPercent + Lang.tr("% de desconto no mercado.")).withStyle(ChatFormatting.GRAY)));

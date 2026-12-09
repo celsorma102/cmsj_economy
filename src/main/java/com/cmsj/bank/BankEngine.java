@@ -161,7 +161,7 @@ public final class BankEngine {
 		if (lost >= 100_00) {
 			Advancements.grant(player, "died_rich");
 		}
-		Lang.say(player, () -> Component.literal("[Banco] Você morreu e perdeu " + Economy.format(lost)
+		Lang.say(player, () -> Component.literal(Lang.tr("[Banco] Você morreu e perdeu ") + Economy.format(lost)
 				+ Lang.tr(" que estavam no bolso.")).withStyle(ChatFormatting.RED)
 				.append(Component.literal(insured ? Lang.t(" O seguro de vida cobriu parte da perda.", " Your life insurance covered part of the loss.")
 						: Lang.tr(" Deposite na conta corrente para proteger seu dinheiro.")).withStyle(ChatFormatting.GRAY)));
@@ -251,7 +251,7 @@ public final class BankEngine {
 				loan.debt *= 1 + (overdue ? com.cmsj.data.EconomySettings.bank().overdueRate() : com.cmsj.data.EconomySettings.bank().loanRate()); // juros sobre juros
 				loan.hoursLeft--;
 				if (loan.hoursLeft == 12 && player != null) {
-					Lang.say(player, () -> Component.literal("[Banco] Faltam 12h para vencer seu empréstimo de "
+					Lang.say(player, () -> Component.literal(Lang.tr("[Banco] Faltam 12h para vencer seu empréstimo de ")
 							+ Economy.format(loan.debtCents()) + ".").withStyle(ChatFormatting.GOLD));
 				}
 				if (loan.hoursLeft == 0) {
@@ -261,7 +261,7 @@ public final class BankEngine {
 						it.remove();
 						if (player != null) {
 							Advancements.grant(player, "loan_repaid");
-							Lang.say(player, () -> Component.literal("[Banco] Empréstimo quitado no vencimento com "
+							Lang.say(player, () -> Component.literal(Lang.tr("[Banco] Empréstimo quitado no vencimento com ")
 									+ Economy.format(paid) + Lang.tr(" da sua conta corrente.")).withStyle(ChatFormatting.GREEN));
 						}
 						continue;
@@ -270,7 +270,7 @@ public final class BankEngine {
 					ContractEngine.penalize(server, uuid, OVERDUE_PENALTY);
 					if (player != null) {
 						Advancements.grant(player, "loan_overdue");
-						Lang.say(player, () -> Component.literal("[Banco] Empréstimo VENCIDO: faltam "
+						Lang.say(player, () -> Component.literal(Lang.tr("[Banco] Empréstimo VENCIDO: faltam ")
 								+ Economy.format(loan.debtCents()) + ". -" + OVERDUE_PENALTY + Lang.tr(" de reputação e juros dobrados."))
 								.withStyle(ChatFormatting.RED));
 					}
@@ -279,7 +279,7 @@ public final class BankEngine {
 					if (loan.overdueHours % MarketEngine.HOURS_PER_DAY == 0) {
 						ContractEngine.penalize(server, uuid, OVERDUE_DAILY_PENALTY);
 						if (player != null) {
-							Lang.say(player, () -> Component.literal("[Banco] Empréstimo atrasado há "
+							Lang.say(player, () -> Component.literal(Lang.tr("[Banco] Empréstimo atrasado há ")
 									+ loan.overdueHours / MarketEngine.HOURS_PER_DAY + Lang.tr(" dia(s): -") + OVERDUE_DAILY_PENALTY
 									+ Lang.tr(" de reputação. Deve ") + Economy.format(loan.debtCents()) + ".").withStyle(ChatFormatting.RED));
 						}
@@ -421,7 +421,7 @@ public final class BankEngine {
 				: company.name + " (" + company.ticker + Lang.tr(") tem problemas na produção: ações caem!");
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			if (data.holdingsOf(player.getUUID()).containsKey(String.valueOf(company.id))) {
-				Lang.say(player, () -> Component.literal("[Bolsa] ").withStyle(news > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)
+				Lang.say(player, () -> Component.literal(Lang.tr("[Bolsa] ")).withStyle(news > 0 ? ChatFormatting.GREEN : ChatFormatting.RED)
 						.append(Component.literal(text).withStyle(ChatFormatting.WHITE)));
 			}
 		}

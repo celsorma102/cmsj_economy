@@ -134,7 +134,7 @@ public final class CareerEngine {
 				BankEngine.credit(server, uuid, prize);
 				ServerPlayer player = server.getPlayerList().getPlayer(uuid);
 				if (player != null) {
-					Lang.say(player, () -> Component.literal("[Carreira] Meta da temporada de " + theme.label() + " concluída! ")
+					Lang.say(player, () -> Component.literal(Lang.tr("[Carreira] Meta da temporada de ") + theme.label() + Lang.tr(" concluída! "))
 							.withStyle(ChatFormatting.LIGHT_PURPLE)
 						.append(Component.literal("+" + Economy.format(prize) + Lang.tr(" na conta corrente")).withStyle(ChatFormatting.GOLD)));
 					ding(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value());
@@ -169,7 +169,7 @@ public final class CareerEngine {
 		}
 		profile.rewardedLevel = Math.max(profile.rewardedLevel, level);
 		if (player != null) {
-			Lang.say(player, () -> Component.literal("[Carreira] Nível " + level + " — " + CareerLevels.title(level) + "!")
+			Lang.say(player, () -> Component.literal(Lang.tr("[Carreira] Nível ") + level + " — " + CareerLevels.title(level) + "!")
 					.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			ding(player, SoundEvents.PLAYER_LEVELUP);
 		}
@@ -317,7 +317,7 @@ public final class CareerEngine {
 		goal.done = true;
 		ServerPlayer player = server.getPlayerList().getPlayer(uuid);
 		if (player != null) {
-			Lang.say(player, () -> Component.literal("[Carreira] Meta concluída: ").withStyle(ChatFormatting.GREEN)
+			Lang.say(player, () -> Component.literal(Lang.tr("[Carreira] Meta concluída: ")).withStyle(ChatFormatting.GREEN)
 					.append(Component.literal(describe(goal)).withStyle(ChatFormatting.WHITE))
 					.append(Component.literal(" (+" + goal.xp + " XP)").withStyle(ChatFormatting.GRAY)));
 			ding(player, SoundEvents.EXPERIENCE_ORB_PICKUP);
@@ -325,7 +325,7 @@ public final class CareerEngine {
 		addXp(server, uuid, goal.xp, null);
 		if (profile.goals.stream().allMatch(g -> g.done)) {
 			if (player != null) {
-				Lang.say(player, () -> Component.literal("[Carreira] Todas as metas do dia! +50 XP").withStyle(ChatFormatting.GREEN));
+				Lang.say(player, () -> Component.literal(Lang.tr("[Carreira] Todas as metas do dia! +50 XP")).withStyle(ChatFormatting.GREEN));
 			}
 			addXp(server, uuid, 50, null);
 		}
@@ -522,7 +522,7 @@ public final class CareerEngine {
 			if (--order.hoursLeft <= 0) {
 				it.remove();
 				if (player != null) {
-					Lang.say(player, () -> Component.literal("[Ordem] Expirou: " + order.quantity + "× " + name)
+					Lang.say(player, () -> Component.literal(Lang.tr("[Ordem] Expirou: ") + order.quantity + "× " + name)
 							.withStyle(ChatFormatting.GRAY));
 				}
 				continue;
@@ -549,7 +549,7 @@ public final class CareerEngine {
 			order.quantity -= result.amount();
 			order.warned = false;
 			com.cmsj.Advancements.grant(player, "order_filled");
-			Lang.say(player, () -> Component.literal("[Ordem] ").withStyle(ChatFormatting.AQUA)
+			Lang.say(player, () -> Component.literal(Lang.tr("[Ordem] ")).withStyle(ChatFormatting.AQUA)
 					.append(Component.literal(result.message()).withStyle(ChatFormatting.WHITE)));
 			ding(player, SoundEvents.EXPERIENCE_ORB_PICKUP);
 			if (order.quantity <= 0) {

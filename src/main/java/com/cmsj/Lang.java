@@ -80,6 +80,30 @@ public final class Lang {
 		});
 	}
 
+	/** Uma ação que pode lançar exceção (ex.: comandos do Brigadier). */
+	@FunctionalInterface
+	public interface CheckedAction<T, E extends Exception> {
+		T get() throws E;
+	}
+
+	/** Como {@link #as}, mas deixa a exceção da ação passar (para comandos). */
+	public static <T, E extends Exception> T asChecked(ServerPlayer player, CheckedAction<T, E> action) throws E {
+		if (player == null) {
+			return action.get();
+		}
+		Boolean previous = CURRENT.get();
+		CURRENT.set(isEnglish(player));
+		try {
+			return action.get();
+		} finally {
+			if (previous == null) {
+				CURRENT.remove();
+			} else {
+				CURRENT.set(previous);
+			}
+		}
+	}
+
 	public static <T> T as(ServerPlayer player, Supplier<T> action) {
 		if (player == null) {
 			return action.get();
