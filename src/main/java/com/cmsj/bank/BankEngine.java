@@ -66,11 +66,11 @@ public final class BankEngine {
 	}
 
 	public record Result(boolean success, String message) {
-		static Result ok(String message) {
+		public static Result ok(String message) {
 			return new Result(true, message);
 		}
 
-		static Result fail(String message) {
+		public static Result fail(String message) {
 			return new Result(false, message);
 		}
 	}
@@ -293,6 +293,9 @@ public final class BankEngine {
 	// ------------------------------------------------------------------ bolsa
 
 	public static Result buyShares(ServerPlayer player, int companyId, long requested) {
+		if (com.cmsj.firm.FirmFinanceEngine.isFirmStock(companyId)) {
+			return com.cmsj.firm.FirmFinanceEngine.buyShares(player, companyId, requested); // empresa de jogador
+		}
 		MinecraftServer server = player.level().getServer();
 		BankData data = data(server);
 		BankData.Company company = data.company(companyId);
@@ -310,6 +313,7 @@ public final class BankEngine {
 		long cost = Math.round(price * shares);
 		long fee = Math.max(1, Math.round(cost * com.cmsj.data.EconomySettings.bank().stockFee()));
 		Economy.add(server, player.getUUID(), -(cost + fee));
+		com.cmsj.tax.TaxEngine.flow(server, "bolsa", -(cost + fee));
 		BankData.Holding holding = data.holdingsOf(player.getUUID())
 				.computeIfAbsent(String.valueOf(companyId), k -> new BankData.Holding(0, 0));
 		holding.shares += shares;
@@ -321,6 +325,9 @@ public final class BankEngine {
 	}
 
 	public static Result sellShares(ServerPlayer player, int companyId, long requested) {
+		if (com.cmsj.firm.FirmFinanceEngine.isFirmStock(companyId)) {
+			return com.cmsj.firm.FirmFinanceEngine.sellShares(player, companyId, requested); // empresa de jogador
+		}
 		MinecraftServer server = player.level().getServer();
 		BankData data = data(server);
 		BankData.Company company = data.company(companyId);
@@ -336,6 +343,7 @@ public final class BankEngine {
 		if (!Economy.add(server, player.getUUID(), net)) {
 			return Result.fail(Lang.tr("Seu bolso não comporta esse valor."));
 		}
+		com.cmsj.tax.TaxEngine.flow(server, "bolsa", net);
 		long costPart = Math.round((double) holding.cost * shares / holding.shares);
 		holding.cost -= costPart;
 		holding.shares -= shares;
@@ -498,14 +506,17 @@ public final class BankEngine {
 			if (cents <= 0) {
 				continue;
 			}
-			credit(server, uuid, cents);
+			long tax = com.cmsj.tax.TaxEngine.incomeTax(server, uuid, cents);
+			credit(server, uuid, cents - tax);
+			com.cmsj.tax.TaxEngine.flow(server, "dividendos", cents - tax);
 			data.dividends.merge(uuid, cents, Long::sum);
 			data.lastDividend.put(uuid, cents);
 			ServerPlayer player = server.getPlayerList().getPlayer(uuid);
 			if (player != null) {
 				Lang.run(player, () -> player.sendSystemMessage(Component.literal(Lang.t("[Bolsa] Dividendos do dia: ",
 						Lang.tr("[Stocks] Today's dividends: "))).withStyle(ChatFormatting.GREEN)
-						.append(Component.literal("+" + Economy.format(cents) + Lang.t(" na conta corrente.", " to your checking account."))
+						.append(Component.literal("+" + Economy.format(cents - tax) + Lang.t(" na conta corrente", " to your checking account")
+								+ (tax > 0 ? Lang.t(" (IR " + Economy.format(tax) + ").", " (income tax " + Economy.format(tax) + ").") : "."))
 								.withStyle(ChatFormatting.GOLD))));
 				Advancements.grant(player, "first_dividend");
 			}

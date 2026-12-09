@@ -210,7 +210,8 @@ public final class MarketNetworking {
 		ServerPlayNetworking.send(player, new MarketPayloads.Snapshot(open,
 				Economy.getBalance(server, player.getUUID()), data.totalHours, data.hourTicks,
 				messageKind, message, items, events, offers, contractView, careerView, bankView(server, player),
-				companies(server, player), auctions(server, player), tab, LandPayloads.view(player), FirmPayloads.view(player)));
+				companies(server, player), auctions(server, player), tab, LandPayloads.view(player), FirmPayloads.view(player),
+				TaxPayloads.view(player)));
 		checkAdvancements(server, player, profile.level(), contracts);
 	}
 
@@ -220,7 +221,7 @@ public final class MarketNetworking {
 		for (BankData.Loan l : bank.loansOf(player.getUUID())) {
 			loans.add(new MarketPayloads.LoanRow(l.id, l.principal, l.debtCents(), l.hoursLeft, l.overdueHours));
 		}
-		long cost = 0;
+		long cost = com.cmsj.firm.FirmFinanceEngine.portfolioCost(server, player.getUUID());
 		for (BankData.Holding h : bank.holdingsOf(player.getUUID()).values()) {
 			cost += h.cost;
 		}
@@ -239,8 +240,10 @@ public final class MarketNetworking {
 		}
 		licenses.sort(java.util.Comparator.comparingInt(MarketPayloads.LicenseRow::category));
 		return new MarketPayloads.BankView(bank.account(player.getUUID()), BankEngine.loanLimit(server, player.getUUID()),
-				loans, BankEngine.portfolioValue(bank, player.getUUID()), cost, BankEngine.nearBranch(player),
-				BankEngine.dividendsTotal(bank, player.getUUID()), BankEngine.expectedDividend(bank, player.getUUID()),
+				loans, BankEngine.portfolioValue(bank, player.getUUID())
+						+ com.cmsj.firm.FirmFinanceEngine.portfolioValue(server, player.getUUID()), cost, BankEngine.nearBranch(player),
+				BankEngine.dividendsTotal(bank, player.getUUID()), BankEngine.expectedDividend(bank, player.getUUID())
+						+ com.cmsj.firm.FirmFinanceEngine.expectedDividend(server, player.getUUID()),
 				investments, policy == null ? -1 : policy.plan, policy == null ? 0 : policy.hoursToBill, licenses);
 	}
 
@@ -302,6 +305,21 @@ public final class MarketNetworking {
 			}
 			rows.add(new MarketPayloads.CompanyRow(c.id, c.name, c.ticker, category, c.price(), history,
 					h == null ? 0 : h.shares, h == null ? 0 : h.cost, BankEngine.effectiveYield(c)));
+		}
+		// Empresas de jogadores com capital aberto (id negativo; o preço vem do caixa e do faturamento).
+		for (com.cmsj.firm.FirmData.Firm firm : com.cmsj.firm.FirmEngine.data(server).firms.values()) {
+			if (!firm.finance.listed) {
+				continue;
+			}
+			float[] history = new float[firm.finance.priceHistory.size()];
+			for (int i = 0; i < history.length; i++) {
+				history[i] = firm.finance.priceHistory.get(i);
+			}
+			com.cmsj.firm.FirmData.Holding h = firm.finance.shareholders.get(player.getUUID());
+			double price = com.cmsj.firm.FirmFinanceEngine.sharePrice(firm);
+			rows.add(new MarketPayloads.CompanyRow(com.cmsj.firm.FirmFinanceEngine.stockId(firm), "⌂ " + firm.name, firm.ticker,
+					com.cmsj.firm.FirmEngine.specialty(firm).ordinal(), price, history, h == null ? 0 : h.shares,
+					h == null ? 0 : h.cost, com.cmsj.firm.FirmFinanceEngine.dividendPerShare(firm) / price));
 		}
 		return rows;
 	}

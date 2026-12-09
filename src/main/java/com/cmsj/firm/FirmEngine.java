@@ -67,7 +67,8 @@ public final class FirmEngine {
 
 	public static String roleName(int role) {
 		return switch (role) {
-			case FirmData.OWNER -> Lang.t("Dono", "Owner");
+			case FirmData.OWNER -> "CEO";
+			case FirmData.COO -> "COO";
 			case FirmData.MANAGER -> Lang.t("Gerente", "Manager");
 			default -> Lang.t("Funcionário", "Employee");
 		};
@@ -111,7 +112,7 @@ public final class FirmEngine {
 		return name;
 	}
 
-	public static Result create(ServerPlayer player, String rawName, int categoryIndex) {
+	public static Result create(ServerPlayer player, String rawName, int categoryIndex, int subIndex) {
 		MinecraftServer server = player.level().getServer();
 		var settings = EconomySettings.firms();
 		FirmData data = data(server);
@@ -137,14 +138,18 @@ public final class FirmEngine {
 		if (categoryIndex < 0 || categoryIndex >= categories.length) {
 			return fail(Lang.t("Escolha o tipo de produto da empresa.", "Pick the company's product type."));
 		}
-		if (!charge(server, player.getUUID(), settings.price())) {
-			return fail(Lang.t("Dinheiro insuficiente: abrir custa " + Economy.format(settings.price()) + " (conta + bolso).",
-					"Not enough money: opening costs " + Economy.format(settings.price()) + " (account + pocket)."));
+		if (subIndex < 0 || subIndex >= categories.length || subIndex == categoryIndex) {
+			return fail(Lang.t("Escolha uma sub-área diferente da área principal.", "Pick a sub-area different from the main one."));
+		}
+		if (!charge(server, player.getUUID(), settings.openCost())) {
+			return fail(Lang.t("Dinheiro insuficiente: abrir custa " + Economy.format(settings.openCost()) + " (conta + bolso).",
+					"Not enough money: opening costs " + Economy.format(settings.openCost()) + " (account + pocket)."));
 		}
 		Map<UUID, FirmData.Member> members = new LinkedHashMap<>();
 		members.put(player.getUUID(), new FirmData.Member(player.getName().getString(), FirmData.OWNER));
 		FirmData.Firm firm = new FirmData.Firm(data.nextId++, name, ticker(server, name), categories[categoryIndex].name(), 0,
-				members, Map.of(), 0, List.of(), 0, MarketEngine.data(server).totalHours, MarketEngine.HOURS_PER_DAY, 0, 0);
+				members, Map.of(), 0, List.of(), 0, MarketEngine.data(server).totalHours, MarketEngine.HOURS_PER_DAY, 0, 0,
+				categories[subIndex].name());
 		data.firms.put(firm.id, firm);
 		data.markDirty();
 		return ok(Lang.t("Empresa \"" + name + "\" aberta! Vincule suas lojas e terrenos a ela.",
@@ -172,12 +177,47 @@ public final class FirmEngine {
 		return base + used.size();
 	}
 
+	/** O dono troca a sub-área (não pode ser igual à área principal). */
+	public static Result setSubSpecialty(ServerPlayer player, int subIndex) {
+		MinecraftServer server = player.level().getServer();
+		FirmData.Firm firm = of(server, player.getUUID());
+		if (firm == null || !FirmData.isOwner(firm.roleOf(player.getUUID()))) {
+			return fail(Lang.t("Só CEO e COO mudam a sub-área.", "Only the CEO and COO change the sub-area."));
+		}
+		MarketCategory[] categories = MarketCategory.values();
+		if (subIndex < 0 || subIndex >= categories.length || categories[subIndex].name().equals(firm.specialty)) {
+			return fail(Lang.t("Escolha uma sub-área diferente da área principal.", "Pick a sub-area different from the main one."));
+		}
+		if (categories[subIndex].name().equals(firm.subSpecialty)) {
+			return fail(Lang.t("Essa já é a sub-área.", "That's already the sub-area."));
+		}
+		// Trocar custa (sai do caixa); a primeira escolha de empresa antiga, sem sub-área, é grátis.
+		long price = firm.subSpecialty.isEmpty() ? 0 : EconomySettings.firms().subChangeCost();
+		if (firm.cash < price) {
+			return fail(Lang.t("Trocar a sub-área custa " + Economy.format(price) + " do caixa.",
+					"Changing the sub-area costs " + Economy.format(price) + " from the cash."));
+		}
+		firm.cash -= price;
+		com.cmsj.tax.TaxEngine.flow(server, "empresas", -price);
+		firm.subSpecialty = categories[subIndex].name();
+		data(server).markDirty();
+		return ok(Lang.t("Sub-área agora é " + categories[subIndex].label()
+						+ (price > 0 ? " (" + Economy.format(price) + " do caixa)." : "."),
+				"Sub-area is now " + categories[subIndex].label()
+						+ (price > 0 ? " (" + Economy.format(price) + " from the cash)." : ".")));
+	}
+
 	public static Result close(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		FirmData data = data(server);
 		FirmData.Firm firm = data.of(player.getUUID());
 		if (firm == null || firm.roleOf(player.getUUID()) != FirmData.OWNER) {
-			return fail(Lang.t("Só o dono pode fechar a empresa.", "Only the owner can close the company."));
+			return fail(Lang.t("Só o CEO pode fechar a empresa.", "Only the CEO can close the company."));
+		}
+		// Quita o empréstimo e recompra as ações do público antes de devolver o caixa.
+		if (!FirmFinanceEngine.settleOnClose(server, firm)) {
+			return fail(Lang.t("Quite o empréstimo antes de fechar (o caixa não cobre a dívida).",
+					"Pay off the loan before closing (the cash doesn't cover the debt)."));
 		}
 		long cash = firm.cash;
 		BankEngine.credit(server, player.getUUID(), cash);
@@ -218,8 +258,8 @@ public final class FirmEngine {
 	public static Result withdraw(ServerPlayer player, long cents) {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = of(server, player.getUUID());
-		if (firm == null || firm.roleOf(player.getUUID()) != FirmData.OWNER) {
-			return fail(Lang.t("Só o dono pode sacar do caixa.", "Only the owner can withdraw cash."));
+		if (firm == null || !FirmData.isOwner(firm.roleOf(player.getUUID()))) {
+			return fail(Lang.t("Só CEO e COO podem sacar do caixa.", "Only the CEO and COO can withdraw cash."));
 		}
 		if (cents <= 0) {
 			return fail(Lang.t("Digite um valor.", "Type an amount."));
@@ -227,12 +267,17 @@ public final class FirmEngine {
 		if (firm.landOwed > 0) {
 			return fail(Lang.t("Pague o IPTU atrasado da empresa antes de sacar.", "Pay the company's overdue land tax first."));
 		}
+		if (firm.finance.loanDebt > 0) {
+			return fail(Lang.t("A empresa deve ao banco: quite o empréstimo antes de sacar.",
+					"The company owes the bank: pay off the loan before withdrawing."));
+		}
 		if (cents > firm.cash) {
 			return fail(Lang.t("O caixa só tem " + Economy.format(firm.cash) + ".", "The cash only has " + Economy.format(firm.cash) + "."));
 		}
-		long fee = Math.round(cents * EconomySettings.firms().withdrawFee());
+		long fee = Math.round(cents * Math.max(0, EconomySettings.firms().withdrawFee() - FirmLevels.feeCut(firm)));
 		firm.cash -= cents;
 		BankEngine.credit(server, player.getUUID(), cents - fee);
+		com.cmsj.tax.TaxEngine.flow(server, "empresas", -fee);
 		data(server).markDirty();
 		return ok(Lang.t("Sacou " + Economy.format(cents - fee) + " para a sua conta (taxa " + Economy.format(fee) + ").",
 				"Withdrew " + Economy.format(cents - fee) + " to your account (fee " + Economy.format(fee) + ")."));
@@ -242,8 +287,8 @@ public final class FirmEngine {
 	public static Result payLandTax(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = of(server, player.getUUID());
-		if (firm == null || firm.roleOf(player.getUUID()) > FirmData.MANAGER) {
-			return fail(Lang.t("Só dono ou gerente pagam contas da empresa.", "Only the owner or a manager pays company bills."));
+		if (firm == null || !FirmData.isBoss(firm.roleOf(player.getUUID()))) {
+			return fail(Lang.t("Só CEO, COO ou gerente pagam contas da empresa.", "Only the CEO, COO or a manager pays company bills."));
 		}
 		if (firm.landOwed <= 0) {
 			return fail(Lang.t("Nenhum IPTU atrasado.", "No overdue land tax."));
@@ -270,8 +315,8 @@ public final class FirmEngine {
 		MinecraftServer server = player.level().getServer();
 		FirmData data = data(server);
 		FirmData.Firm firm = data.of(player.getUUID());
-		if (firm == null || firm.roleOf(player.getUUID()) > FirmData.MANAGER) {
-			return fail(Lang.t("Só dono ou gerente convidam.", "Only the owner or a manager can invite."));
+		if (firm == null || !FirmData.isBoss(firm.roleOf(player.getUUID()))) {
+			return fail(Lang.t("Só CEO, COO ou gerente convidam.", "Only the CEO, COO or a manager can invite."));
 		}
 		ServerPlayer target = server.getPlayerList().getPlayerByName(name.trim());
 		if (target == null) {
@@ -281,9 +326,10 @@ public final class FirmEngine {
 			return fail(Lang.t(target.getName().getString() + " já faz parte de uma empresa.",
 					target.getName().getString() + " is already part of a company."));
 		}
-		if (firm.members.size() + firm.invites.size() >= EconomySettings.firms().maxMembers()) {
-			return fail(Lang.t("Limite de " + EconomySettings.firms().maxMembers() + " membros (contando convites).",
-					"Limit of " + EconomySettings.firms().maxMembers() + " members (invites included)."));
+		int maxMembers = EconomySettings.firms().maxMembers() + FirmLevels.extraSlots(firm);
+		if (firm.members.size() + firm.invites.size() >= maxMembers) {
+			return fail(Lang.t("Limite de " + maxMembers + " membros (contando convites). Suba o nível da empresa para mais vagas.",
+					"Limit of " + maxMembers + " members (invites included). Level up the company for more slots."));
 		}
 		firm.invites.put(target.getUUID(), target.getName().getString());
 		data.markDirty();
@@ -298,7 +344,7 @@ public final class FirmEngine {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = of(server, player.getUUID());
 		UUID target = parse(uuid);
-		if (firm == null || firm.roleOf(player.getUUID()) > FirmData.MANAGER || target == null
+		if (firm == null || !FirmData.isBoss(firm.roleOf(player.getUUID())) || target == null
 				|| firm.invites.remove(target) == null) {
 			return fail(Lang.t("Convite não encontrado.", "Invite not found."));
 		}
@@ -340,7 +386,7 @@ public final class FirmEngine {
 		}
 		int myRole = firm.roleOf(player.getUUID());
 		int theirRole = firm.roleOf(target);
-		if (target.equals(player.getUUID()) || myRole > FirmData.MANAGER || theirRole <= myRole) {
+		if (target.equals(player.getUUID()) || !FirmData.isBoss(myRole) || FirmData.rank(theirRole) <= FirmData.rank(myRole)) {
 			return fail(Lang.t("Você não pode tirar esse membro.", "You can't remove that member."));
 		}
 		FirmData.Member removed = firm.members.remove(target);
@@ -356,11 +402,11 @@ public final class FirmEngine {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = of(server, player.getUUID());
 		UUID target = parse(uuid);
-		if (firm == null || firm.roleOf(player.getUUID()) != FirmData.OWNER || target == null) {
-			return fail(Lang.t("Só o dono muda cargos.", "Only the owner changes roles."));
+		if (firm == null || !FirmData.isOwner(firm.roleOf(player.getUUID())) || target == null) {
+			return fail(Lang.t("Só CEO e COO mudam cargos.", "Only the CEO and COO change roles."));
 		}
 		FirmData.Member member = firm.members.get(target);
-		if (member == null || member.role == FirmData.OWNER) {
+		if (member == null || FirmData.isOwner(member.role)) {
 			return fail(Lang.t("Membro não encontrado.", "Member not found."));
 		}
 		member.role = member.role == FirmData.MANAGER ? FirmData.EMPLOYEE : FirmData.MANAGER;
@@ -370,6 +416,43 @@ public final class FirmEngine {
 		return ok(Lang.t(member.name + " agora é " + roleName(member.role) + ".", member.name + " is now " + roleName(member.role) + "."));
 	}
 
+	/**
+	 * O CEO nomeia um membro como COO (segundo dono), ou tira o COO (volta a gerente). Só pode haver
+	 * um COO: nomear outro rebaixa o atual a gerente.
+	 */
+	public static Result toggleCoo(ServerPlayer player, String uuid) {
+		MinecraftServer server = player.level().getServer();
+		FirmData.Firm firm = of(server, player.getUUID());
+		UUID target = parse(uuid);
+		if (firm == null || firm.roleOf(player.getUUID()) != FirmData.OWNER || target == null) {
+			return fail(Lang.t("Só o CEO escolhe o COO.", "Only the CEO picks the COO."));
+		}
+		FirmData.Member member = firm.members.get(target);
+		if (member == null || member.role == FirmData.OWNER) {
+			return fail(Lang.t("Membro não encontrado.", "Member not found."));
+		}
+		if (member.role == FirmData.COO) {
+			member.role = FirmData.MANAGER;
+		} else {
+			for (FirmData.Member other : firm.members.values()) {
+				if (other.role == FirmData.COO) {
+					other.role = FirmData.MANAGER;
+				}
+			}
+			member.role = FirmData.COO;
+		}
+		firm.finance.owedSalary.remove(target);
+		data(server).markDirty();
+		boolean coo = member.role == FirmData.COO;
+		notifyMembers(server, firm, null, () -> coo
+				? Lang.t("[Empresa] " + member.name + " agora é COO de " + firm.name + " (segundo dono).",
+						"[Company] " + member.name + " is now COO of " + firm.name + " (second owner).")
+				: Lang.t("[Empresa] " + member.name + " deixou de ser COO.", "[Company] " + member.name + " is no longer COO."),
+				ChatFormatting.AQUA);
+		return ok(coo ? Lang.t(member.name + " agora é COO.", member.name + " is now COO.")
+				: Lang.t(member.name + " voltou a ser gerente.", member.name + " is a manager again."));
+	}
+
 	public static Result leave(ServerPlayer player) {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = of(server, player.getUUID());
@@ -377,7 +460,7 @@ public final class FirmEngine {
 			return fail(Lang.t("Você não está em nenhuma empresa.", "You're not in a company."));
 		}
 		if (firm.roleOf(player.getUUID()) == FirmData.OWNER) {
-			return fail(Lang.t("O dono não sai: feche a empresa.", "The owner can't leave: close the company instead."));
+			return fail(Lang.t("O CEO não sai: feche a empresa.", "The CEO can't leave: close the company instead."));
 		}
 		firm.members.remove(player.getUUID());
 		unlinkAssets(server, player.getUUID(), firm.id);
@@ -400,6 +483,7 @@ public final class FirmEngine {
 				boolean link = shop.company != firm.id;
 				shop.company = link ? firm.id : -1;
 				CareerEngine.data(server).markDirty();
+				refreshLabel(server, shop);
 				return ok(link ? Lang.t("Loja vinculada: a renda dela vai para o caixa de " + firm.name + ".",
 						"Shop linked: its income goes to " + firm.name + "'s cash.")
 						: Lang.t("Loja desvinculada: a renda volta para a sua conta.", "Shop unlinked: its income goes back to your account."));
@@ -432,6 +516,7 @@ public final class FirmEngine {
 		for (CareerData.Shop shop : CareerEngine.profile(server, player).shops) {
 			if (shop.company == firmId) {
 				shop.company = -1;
+				refreshLabel(server, shop);
 			}
 		}
 		CareerEngine.data(server).markDirty();
@@ -454,9 +539,24 @@ public final class FirmEngine {
 		FirmData.Firm firm = get(server, shop.company);
 		if (firm == null || !firm.members.containsKey(shopOwner)) {
 			shop.company = -1;
+			CareerEngine.data(server).markDirty();
 			return null;
 		}
 		return firm;
+	}
+
+	/** Atualiza o letreiro em cima do baú (nome da empresa ou do dono) sem esperar a próxima hora. */
+	private static void refreshLabel(MinecraftServer server, CareerData.Shop shop) {
+		net.minecraft.resources.Identifier dimId = net.minecraft.resources.Identifier.tryParse(shop.dimension);
+		net.minecraft.server.level.ServerLevel level = dimId == null ? null : server.getLevel(
+				net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, dimId));
+		if (level == null || !level.isLoaded(shop.pos)) {
+			return;
+		}
+		net.minecraft.world.Container container = CareerEngine.containerAt(level, shop.pos);
+		if (container != null) {
+			com.cmsj.career.ShopGuard.updateLabel(level, shop, container);
+		}
 	}
 
 	/** O item é da especialidade da empresa dona da loja? */
@@ -466,12 +566,24 @@ public final class FirmEngine {
 
 	/** Clientes a mais por hora nas lojas de empresa. */
 	public static int customerBonus(FirmData.Firm firm) {
-		return firm == null ? 0 : EconomySettings.firms().customerBonus();
+		return firm == null ? 0 : EconomySettings.firms().customerBonus() + FirmLevels.extraCustomers(firm);
 	}
 
-	/** Receita com o bônus da especialidade (clientes pagam mais pelo produto de especialista). */
+	/** O item é da sub-área da empresa dona da loja? */
+	public static boolean isSubSpecialty(FirmData.Firm firm, MarketCatalog.Entry entry) {
+		return firm != null && entry != null && !firm.subSpecialty.isEmpty() && entry.category().name().equals(firm.subSpecialty);
+	}
+
+	/** Receita com o bônus da área principal ou da sub-área (clientes pagam mais pelo produto de especialista). */
 	public static long withSpecialty(FirmData.Firm firm, MarketCatalog.Entry entry, long revenue) {
-		return isSpecialty(firm, entry) ? Math.round(revenue * (1 + EconomySettings.firms().specialtyBonus())) : revenue;
+		var settings = EconomySettings.firms();
+		if (isSpecialty(firm, entry)) {
+			return Math.round(revenue * (1 + settings.specialtyBonus() + FirmLevels.specialtyBonus(firm)));
+		}
+		if (isSubSpecialty(firm, entry)) {
+			return Math.round(revenue * (1 + settings.subSpecialtyBonus() + FirmLevels.subBonus(firm)));
+		}
+		return revenue;
 	}
 
 	/** Entrada no caixa da empresa (vendas das lojas). */
@@ -547,6 +659,10 @@ public final class FirmEngine {
 						+ Economy.format(firm.landOwed) + ".", "[Company] Not enough cash for land tax: owes "
 						+ Economy.format(firm.landOwed) + "."), ChatFormatting.RED);
 			}
+		}
+		FirmFinanceEngine.hourly(server); // salários, empréstimo, dividendos e preço da ação
+		for (FirmData.Firm firm : data.firms.values()) {
+			FirmLevels.check(server, firm); // marcos: sobe de nível ao cumprir as metas
 		}
 		data.markDirty();
 	}

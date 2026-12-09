@@ -87,7 +87,7 @@ public final class NewsPayloads {
 			String watch, List<Listing> rare, List<Listing> auctions, List<Listing> offers,
 			List<Ad> ads, List<MyShop> myShops, long adPrice,
 			List<Named> ranking, Named lastWeek, Named auctionChamp,
-			String message, int kind) implements CustomPacketPayload {
+			String message, int kind, Central central) implements CustomPacketPayload {
 		public static final Type<View> TYPE = new Type<>(CMSJ_economy.id("news_view"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, View> CODEC =
 				CustomPacketPayload.codec(View::write, View::read);
@@ -122,6 +122,7 @@ public final class NewsPayloads {
 			auctionChamp.write(buf);
 			buf.writeUtf(message, 512);
 			buf.writeVarInt(kind);
+			central.write(buf);
 		}
 
 		private static View read(RegistryFriendlyByteBuf buf) {
@@ -133,7 +134,7 @@ public final class NewsPayloads {
 					readList(buf, Listing::read), readList(buf, Listing::read), readList(buf, Listing::read),
 					readList(buf, Ad::read), readList(buf, MyShop::read), buf.readVarLong(),
 					readList(buf, Named::read), Named.read(buf), Named.read(buf),
-					buf.readUtf(512), buf.readVarInt());
+					buf.readUtf(512), buf.readVarInt(), Central.read(buf));
 		}
 
 		private static void writeMovers(RegistryFriendlyByteBuf buf, List<NewsData.Mover> movers) {
@@ -176,6 +177,28 @@ public final class NewsPayloads {
 		@Override
 		public Type<View> type() {
 			return TYPE;
+		}
+	}
+
+	/**
+	 * Coluna do Banco Central: inflação de ontem ({@code measured} falso antes da 1ª medição), decisão
+	 * (-1 baixou, 0 manteve, 1 subiu) e as principais alíquotas.
+	 */
+	public record Central(boolean enabled, boolean measured, double inflation, double target, int move, double salesTax,
+			double incomeRate) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeBoolean(enabled);
+			buf.writeBoolean(measured);
+			buf.writeDouble(inflation);
+			buf.writeDouble(target);
+			buf.writeVarInt(move + 1);
+			buf.writeDouble(salesTax);
+			buf.writeDouble(incomeRate);
+		}
+
+		static Central read(RegistryFriendlyByteBuf buf) {
+			return new Central(buf.readBoolean(), buf.readBoolean(), buf.readDouble(), buf.readDouble(), buf.readVarInt() - 1,
+					buf.readDouble(), buf.readDouble());
 		}
 	}
 

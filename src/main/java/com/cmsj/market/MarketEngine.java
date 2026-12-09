@@ -256,6 +256,9 @@ public final class MarketEngine {
 		data.offers.removeIf(offer -> --offer.hoursLeft <= 0);
 
 		if (data.totalHours % HOURS_PER_DAY == 0) {
+			if (notify) {
+				com.cmsj.tax.TaxEngine.daily(server); // Banco Central decide antes do jornal fechar a edição
+			}
 			newDay(server, data, notify);
 		}
 	}
@@ -537,6 +540,7 @@ public final class MarketEngine {
 		if (!Economy.add(server, player.getUUID(), -cost)) {
 			return TradeResult.fail(Lang.tr("Saldo insuficiente: custa ") + Economy.format(cost) + ".");
 		}
+		com.cmsj.tax.TaxEngine.flow(server, "mercado", -cost);
 
 		give(player, new ItemStack(item), amount);
 		applyPressure(data, entry, amount);
@@ -569,9 +573,12 @@ public final class MarketEngine {
 
 		MarketData data = data(server);
 		long revenue = MarketMath.sellTotal(sellPriceFor(player, data, entry), entry.unitFactor(), amount);
-		if (!Economy.add(server, player.getUUID(), revenue)) {
+		long tax = Math.round(revenue * (com.cmsj.tax.TaxState.enabled ? com.cmsj.tax.TaxState.salesTax : 0));
+		if (!Economy.add(server, player.getUUID(), revenue - tax)) {
 			return TradeResult.fail(Lang.tr("Seu saldo não comporta esse valor."));
 		}
+		com.cmsj.tax.TaxEngine.flow(server, "mercado", revenue - tax);
+		com.cmsj.tax.TaxEngine.salesTax(server, player.getUUID(), revenue);
 
 		removeSellable(inventory, item, amount);
 		applyPressure(data, entry, -amount);
@@ -583,8 +590,9 @@ public final class MarketEngine {
 
 		String name = new ItemStack(item).getHoverName().getString();
 		com.cmsj.Advancements.grant(player, "first_sale");
-		return new TradeResult(true, Lang.tr("Vendeu ") + amount + "× " + name + Lang.tr(" por ") + Economy.format(revenue)
-				+ (xp > 0 ? " (+" + xp + " XP)" : "") + ".", amount, revenue);
+		return new TradeResult(true, Lang.tr("Vendeu ") + amount + "× " + name + Lang.tr(" por ") + Economy.format(revenue - tax)
+				+ (tax > 0 ? Lang.t(" (imposto " + Economy.format(tax) + ")", " (tax " + Economy.format(tax) + ")") : "")
+				+ (xp > 0 ? " (+" + xp + " XP)" : "") + ".", amount, revenue - tax);
 	}
 
 	public static TradeResult buyOffer(ServerPlayer player, int offerId) {
@@ -605,6 +613,7 @@ public final class MarketEngine {
 		if (!Economy.add(server, player.getUUID(), -offer.price)) {
 			return TradeResult.fail(Lang.tr("Saldo insuficiente: custa ") + Economy.format(offer.price) + ".");
 		}
+		com.cmsj.tax.TaxEngine.flow(server, "mercado", -offer.price);
 		data.offers.remove(offer);
 		data.markDirty();
 		give(player, offer.stack.copy(), 1);

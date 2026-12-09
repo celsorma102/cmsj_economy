@@ -61,6 +61,8 @@ public class CMSJ_economyClient implements ClientModInitializer {
 
 		ClientPlayNetworking.registerGlobalReceiver(MarketPayloads.Snapshot.TYPE, (payload, context) -> {
 			ContractHudOverlay.update(payload.contracts().active());
+			// Alíquotas e correção monetária de hoje, para os preços da tela.
+			com.cmsj.tax.TaxState.apply(payload.tax().pressure(), payload.tax().priceIndex());
 			Minecraft client = context.client();
 			if (client.gui.screen() instanceof MarketScreen screen) {
 				screen.onSnapshot(payload);

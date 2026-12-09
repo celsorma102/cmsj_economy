@@ -42,6 +42,15 @@ public class EconomyData extends SavedData {
 		return balances.containsKey(player);
 	}
 
+	/** Soma dos bolsos de todos os jogadores. */
+	public long total() {
+		long sum = 0;
+		for (long v : balances.values()) {
+			sum += v;
+		}
+		return sum;
+	}
+
 	public long getBalance(UUID player) {
 		return balances.getOrDefault(player, 0L);
 	}

@@ -27,7 +27,7 @@ public final class FirmPayloads {
 
 	public enum Action {
 		CREATE, DEPOSIT, WITHDRAW, INVITE, CANCEL_INVITE, ACCEPT, DECLINE, KICK, TOGGLE_ROLE, LEAVE, CLOSE, LINK_SHOP,
-		LINK_PLOT, PAY_TAX;
+		LINK_PLOT, PAY_TAX, SET_SUB, SET_SALARY, LOAN_TAKE, LOAN_PAY, IPO, SET_PAYOUT, TOGGLE_COO;
 
 		static Action byOrdinal(int i) {
 			Action[] all = values();
@@ -43,7 +43,7 @@ public final class FirmPayloads {
 		ServerPlayNetworking.registerGlobalReceiver(Request.TYPE, (payload, context) -> Lang.run(context.player(), () -> {
 			ServerPlayer player = context.player();
 			FirmEngine.Result result = switch (payload.action()) {
-				case CREATE -> FirmEngine.create(player, payload.text(), payload.value());
+				case CREATE -> FirmEngine.create(player, payload.text(), payload.value(), payload.x());
 				case DEPOSIT -> FirmEngine.deposit(player, payload.amount());
 				case WITHDRAW -> FirmEngine.withdraw(player, payload.amount());
 				case INVITE -> FirmEngine.invite(player, payload.text());
@@ -52,11 +52,18 @@ public final class FirmPayloads {
 				case DECLINE -> FirmEngine.answerInvite(player, payload.value(), false);
 				case KICK -> FirmEngine.kick(player, payload.text());
 				case TOGGLE_ROLE -> FirmEngine.toggleRole(player, payload.text());
+				case TOGGLE_COO -> FirmEngine.toggleCoo(player, payload.text());
 				case LEAVE -> FirmEngine.leave(player);
 				case CLOSE -> FirmEngine.close(player);
 				case LINK_SHOP -> FirmEngine.linkShop(player, payload.value());
 				case LINK_PLOT -> FirmEngine.linkPlot(player, payload.text(), payload.x(), payload.z());
 				case PAY_TAX -> FirmEngine.payLandTax(player);
+				case SET_SUB -> FirmEngine.setSubSpecialty(player, payload.value());
+				case SET_SALARY -> com.cmsj.firm.FirmFinanceEngine.setSalary(player, payload.value(), payload.amount());
+				case LOAN_TAKE -> com.cmsj.firm.FirmFinanceEngine.takeLoan(player, payload.amount());
+				case LOAN_PAY -> com.cmsj.firm.FirmFinanceEngine.repayLoan(player, payload.amount());
+				case IPO -> com.cmsj.firm.FirmFinanceEngine.ipo(player, payload.value());
+				case SET_PAYOUT -> com.cmsj.firm.FirmFinanceEngine.setPayout(player, payload.value());
 			};
 			MarketNetworking.reply(player, result.success(), result.message());
 		}));
@@ -98,7 +105,64 @@ public final class FirmPayloads {
 	public record InviteRow(String id, String name) {
 	}
 
-	public record ShopRow(int id, String where, boolean linked, boolean mine, String ownerName) {
+	/** {@code today}: o que a loja faturou nas últimas 24 horas. */
+	public record ShopRow(int id, String where, boolean linked, boolean mine, String ownerName, long today) {
+	}
+
+	/** Fase 2: salários, empréstimo, bolsa e o faturamento hora a hora (relatório). */
+	public record FinanceView(long salaryManager, long salaryEmployee, long owedSalary, long loanDebt, int loanDaysLeft,
+			int loanOverdue, long loanLimit, boolean listed, long floatShares, long soldShares, int payout, double sharePrice,
+			long dividendsPaid, long lastDayRevenue, List<Long> hourly, int level, long npcShares, long lastNpcTrade,
+			float sentiment) {
+
+		static final FinanceView EMPTY = new FinanceView(0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, List.of(), 1, 0, 0, 0);
+
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeVarLong(salaryManager);
+			buf.writeVarLong(salaryEmployee);
+			buf.writeVarLong(owedSalary);
+			buf.writeVarLong(loanDebt);
+			buf.writeVarInt(loanDaysLeft);
+			buf.writeVarInt(loanOverdue);
+			buf.writeVarLong(loanLimit);
+			buf.writeBoolean(listed);
+			buf.writeVarLong(floatShares);
+			buf.writeVarLong(soldShares);
+			buf.writeVarInt(payout);
+			buf.writeDouble(sharePrice);
+			buf.writeVarLong(dividendsPaid);
+			buf.writeVarLong(lastDayRevenue);
+			buf.writeVarInt(hourly.size());
+			hourly.forEach(buf::writeVarLong);
+			buf.writeVarInt(level);
+			buf.writeVarLong(npcShares);
+			buf.writeLong(lastNpcTrade);
+			buf.writeFloat(sentiment);
+		}
+
+		static FinanceView read(RegistryFriendlyByteBuf buf) {
+			long salaryManager = buf.readVarLong();
+			long salaryEmployee = buf.readVarLong();
+			long owed = buf.readVarLong();
+			long debt = buf.readVarLong();
+			int daysLeft = buf.readVarInt();
+			int overdue = buf.readVarInt();
+			long limit = buf.readVarLong();
+			boolean listed = buf.readBoolean();
+			long floatShares = buf.readVarLong();
+			long sold = buf.readVarLong();
+			int payout = buf.readVarInt();
+			double price = buf.readDouble();
+			long paid = buf.readVarLong();
+			long lastDay = buf.readVarLong();
+			int n = Math.min(buf.readVarInt(), 200);
+			List<Long> hourly = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				hourly.add(buf.readVarLong());
+			}
+			return new FinanceView(salaryManager, salaryEmployee, owed, debt, daysLeft, overdue, limit, listed, floatShares, sold,
+					payout, price, paid, lastDay, hourly, buf.readVarInt(), buf.readVarLong(), buf.readLong(), buf.readFloat());
+		}
 	}
 
 	public record PlotRow(String dimension, int x, int z, boolean linked, boolean mine, String ownerName) {
@@ -108,10 +172,10 @@ public final class FirmPayloads {
 	public record FirmView(int firmId, String name, String ticker, String specialty, long cash, long revenueToday,
 			long revenueTotal, int myRole, List<MemberRow> members, List<InviteRow> sentInvites, List<ShopRow> shops,
 			List<PlotRow> plots, int firmPlots, int hoursToTax, long landOwed, int landOverdue,
-			List<InviteRow> receivedInvites) {
+			List<InviteRow> receivedInvites, String subSpecialty, FinanceView finance) {
 
 		public static final FirmView EMPTY = new FirmView(-1, "", "", "", 0, 0, 0, -1, List.of(), List.of(), List.of(),
-				List.of(), 0, 24, 0, 0, List.of());
+				List.of(), 0, 24, 0, 0, List.of(), "", FinanceView.EMPTY);
 
 		void write(RegistryFriendlyByteBuf buf) {
 			buf.writeVarInt(firmId + 1);
@@ -137,6 +201,7 @@ public final class FirmPayloads {
 				buf.writeBoolean(s.linked());
 				buf.writeBoolean(s.mine());
 				buf.writeUtf(s.ownerName(), 64);
+				buf.writeVarLong(s.today());
 			});
 			buf.writeVarInt(plots.size());
 			plots.forEach(p -> {
@@ -152,6 +217,8 @@ public final class FirmPayloads {
 			buf.writeVarLong(landOwed);
 			buf.writeVarInt(landOverdue);
 			writeInvites(buf, receivedInvites);
+			buf.writeUtf(subSpecialty, 32);
+			finance.write(buf);
 		}
 
 		private static void writeInvites(RegistryFriendlyByteBuf buf, List<InviteRow> invites) {
@@ -189,7 +256,8 @@ public final class FirmPayloads {
 			n = Math.min(buf.readVarInt(), 1000);
 			List<ShopRow> shops = new ArrayList<>(n);
 			for (int i = 0; i < n; i++) {
-				shops.add(new ShopRow(buf.readVarInt(), buf.readUtf(64), buf.readBoolean(), buf.readBoolean(), buf.readUtf(64)));
+				shops.add(new ShopRow(buf.readVarInt(), buf.readUtf(64), buf.readBoolean(), buf.readBoolean(), buf.readUtf(64),
+						buf.readVarLong()));
 			}
 			n = Math.min(buf.readVarInt(), 2000);
 			List<PlotRow> plots = new ArrayList<>(n);
@@ -203,7 +271,7 @@ public final class FirmPayloads {
 			int landOverdue = buf.readVarInt();
 			List<InviteRow> received = readInvites(buf);
 			return new FirmView(firmId, name, ticker, specialty, cash, today, total, myRole, members, sent, shops, plots,
-					firmPlots, hoursToTax, landOwed, landOverdue, received);
+					firmPlots, hoursToTax, landOwed, landOverdue, received, buf.readUtf(32), FinanceView.read(buf));
 		}
 	}
 
@@ -221,12 +289,13 @@ public final class FirmPayloads {
 				}
 			}
 			return received.isEmpty() ? FirmView.EMPTY : new FirmView(-1, "", "", "", 0, 0, 0, -1, List.of(), List.of(),
-					List.of(), List.of(), 0, 24, 0, 0, received);
+					List.of(), List.of(), 0, 24, 0, 0, received, "", FinanceView.EMPTY);
 		}
 		List<MemberRow> members = new ArrayList<>();
 		firm.members.forEach((uuid, m) -> members.add(new MemberRow(uuid.toString(), m.name, m.role,
 				server.getPlayerList().getPlayer(uuid) != null)));
-		members.sort((a, b) -> a.role() != b.role() ? a.role() - b.role() : a.name().compareToIgnoreCase(b.name()));
+		members.sort((a, b) -> a.role() != b.role() ? FirmData.rank(a.role()) - FirmData.rank(b.role())
+				: a.name().compareToIgnoreCase(b.name()));
 		List<InviteRow> sent = new ArrayList<>();
 		firm.invites.forEach((uuid, name) -> sent.add(new InviteRow(uuid.toString(), name)));
 
@@ -238,7 +307,7 @@ public final class FirmPayloads {
 				boolean linked = shop.company == firm.id;
 				if (mine || linked) {
 					shops.add(new ShopRow(shop.id, shop.pos.getX() + " " + shop.pos.getY() + " " + shop.pos.getZ(), linked, mine,
-							firm.members.get(member).name));
+							firm.members.get(member).name, shop.history.stream().mapToLong(Long::longValue).sum()));
 				}
 			}
 		}
@@ -257,6 +326,17 @@ public final class FirmPayloads {
 		}
 		return new FirmView(firm.id, firm.name, firm.ticker, firm.specialty, firm.cash, firm.revenueToday(), firm.revenueTotal,
 				firm.roleOf(me), members, sent, shops, plots, firmPlots, firm.hoursToTax, firm.landOwed, firm.landOverdue,
-				List.of());
+				List.of(), firm.subSpecialty, finance(firm, me));
+	}
+
+	private static FinanceView finance(FirmData.Firm firm, UUID me) {
+		FirmData.Finance f = firm.finance;
+		List<Long> hourly = new ArrayList<>(firm.history);
+		hourly.add(firm.pendingRevenue);
+		return new FinanceView(f.salaryManager, f.salaryEmployee, f.owedSalary.getOrDefault(me, 0L), f.loanDebt, f.loanDaysLeft,
+				f.loanOverdue, com.cmsj.firm.FirmFinanceEngine.loanLimit(firm), f.listed, f.floatShares, f.soldShares(), f.payout,
+				com.cmsj.firm.FirmFinanceEngine.sharePrice(firm), f.dividendsPaid, f.lastDayRevenue, hourly,
+				com.cmsj.firm.FirmLevels.level(firm), f.npcShares, f.lastNpcTrade,
+				f.listed ? (float) com.cmsj.firm.FirmFinanceEngine.sentiment(firm) : 0f);
 	}
 }

@@ -153,7 +153,7 @@ public final class ShopGuard {
 	/** Comandos vindos do painel já aberto: o dono, um gerente da empresa da loja ou um operador. */
 	public static boolean canCommand(ServerPlayer player, Found found) {
 		int role = firmRole(player, found);
-		return found.owner().equals(player.getUUID()) || (role >= 0 && role <= com.cmsj.firm.FirmData.MANAGER)
+		return found.owner().equals(player.getUUID()) || com.cmsj.firm.FirmData.isBoss(role)
 				|| isOperator(player);
 	}
 

@@ -441,7 +441,9 @@ public final class ContractEngine {
 		}
 
 		active.remove(contract);
-		Economy.add(server, player.getUUID(), contract.reward);
+		long tax = com.cmsj.tax.TaxEngine.incomeTax(server, player.getUUID(), contract.reward);
+		Economy.add(server, player.getUUID(), contract.reward - tax);
+		com.cmsj.tax.TaxEngine.flow(server, "contratos", contract.reward - tax);
 		int gain = repGain(contract);
 		ReputationLevel before = levelOf(server, player.getUUID());
 		changeReputation(server, data, player.getUUID(), gain);
@@ -460,8 +462,9 @@ public final class ContractEngine {
 					.append(Component.literal(": " + after.slots + Lang.tr(" contratos ao mesmo tempo, dificuldade até ")
 							+ after.maxTier + " e " + after.discountPercent + Lang.tr("% de desconto no mercado.")).withStyle(ChatFormatting.GRAY)));
 		}
-		return new Result(true, Lang.tr("Contrato concluído! +") + Economy.format(contract.reward) + ", +" + gain + Lang.tr(" reputação e +")
-				+ xp + Lang.tr(" XP."));
+		return new Result(true, Lang.tr("Contrato concluído! +") + Economy.format(contract.reward - tax)
+				+ (tax > 0 ? Lang.t(" (IR " + Economy.format(tax) + ")", " (income tax " + Economy.format(tax) + ")") : "")
+				+ ", +" + gain + Lang.tr(" reputação e +") + xp + Lang.tr(" XP."));
 	}
 
 	public static Result abandon(ServerPlayer player, int id) {

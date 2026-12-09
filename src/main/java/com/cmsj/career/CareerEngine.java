@@ -569,6 +569,7 @@ public final class CareerEngine {
 			Set<String> seenShops) {
 		long hourRevenue = 0;
 		long firmRevenue = 0;
+		long hourTax = 0;
 		int hourSold = 0;
 		String firmName = null;
 		var shopIt = profile.shops.iterator();
@@ -604,7 +605,13 @@ public final class CareerEngine {
 			int customers = customersBase(level, shop, profile.level()) + RANDOM.nextInt(2)
 					+ com.cmsj.firm.FirmEngine.customerBonus(firm);
 			MarketData market = MarketEngine.data(server);
-			for (int c = 0; c < customers; c++) {
+			var shopRules = com.cmsj.data.EconomySettings.shops();
+			int soldThisHour = 0;
+			for (int c = 0; c < customers && soldThisHour < shopRules.maxItemsPerHour(); c++) {
+				// Nem todo cliente que entra compra.
+				if (RANDOM.nextDouble() >= shopRules.customerBuyChance()) {
+					continue;
+				}
 				List<Integer> slots = new ArrayList<>();
 				for (int slot = 0; slot < container.getContainerSize(); slot++) {
 					ItemStack stack = container.getItem(slot);
@@ -629,19 +636,35 @@ public final class CareerEngine {
 				if (RANDOM.nextDouble() > Math.exp(-2.5 * margin)) {
 					continue;
 				}
-				int cap = (int) Math.clamp(entry.liquidity() / 6.0, 1, 64);
-				int amount = 1 + RANDOM.nextInt(Math.min(stack.getCount(), cap));
 				// Clientes pagam o preço justo (meio de mercado) mais a margem: melhor que vender direto,
 				// mas aos poucos.
 				double unit = MarketEngine.midPrice(market, entry) * (1.0 + margin);
+				// Orçamento do cliente: leva muito do que é barato e pouco do que é caro. Item acima do
+				// orçamento só sai de vez em quando (chance orçamento ÷ preço).
+				double budget = customerBudget();
+				if (unit > budget && RANDOM.nextDouble() >= budget / unit) {
+					continue;
+				}
+				int cap = customerCap(stack.getMaxStackSize());
+				cap = Math.min(cap, Math.min(stack.getCount(), shopRules.maxItemsPerHour() - soldThisHour));
+				int amount = (int) Math.clamp(Math.floor(budget / Math.max(unit, 0.01)), 1, cap);
+				soldThisHour += amount;
 				long revenue = com.cmsj.firm.FirmEngine.withSpecialty(firm, entry,
 						MarketMath.sellTotal(unit, entry.unitFactor(), amount));
 				if (firm != null) {
-					com.cmsj.firm.FirmEngine.credit(server, firm, revenue); // loja de empresa: vai para o caixa
+					// Loja de empresa: vai para o caixa, menos o imposto sobre o faturamento.
+					long tax = com.cmsj.tax.TaxEngine.companyTax(server, revenue);
+					com.cmsj.firm.FirmEngine.credit(server, firm, revenue - tax);
+					com.cmsj.tax.TaxEngine.flow(server, "lojas", revenue - tax);
 					firmRevenue += revenue;
+					hourTax += tax;
 					firmName = firm.name;
 				} else {
-					BankEngine.credit(server, owner, revenue); // renda da loja cai na conta corrente
+					// Renda da loja cai na conta corrente, menos o imposto de renda do dia.
+					long tax = com.cmsj.tax.TaxEngine.incomeTax(server, owner, revenue);
+					BankEngine.credit(server, owner, revenue - tax);
+					com.cmsj.tax.TaxEngine.flow(server, "lojas", revenue - tax);
+					hourTax += tax;
 				}
 				container.removeItem(slot, amount);
 				container.setChanged();
@@ -653,6 +676,9 @@ public final class CareerEngine {
 				hourRevenue += revenue;
 				hourSold += amount;
 				onShopSale(server, owner, entry, amount, revenue);
+				if (player != null && unit > shopRules.customerBudget()) {
+					bigSale(player, stack.getHoverName().getString(), amount, revenue);
+				}
 			}
 			ShopGuard.afterHour(shop);
 			ShopGuard.updateLabel(level, shop, container);
@@ -667,6 +693,7 @@ public final class CareerEngine {
 			final long personal = hourRevenue - firmRevenue;
 			final long toFirm = firmRevenue;
 			final String firmLabel = firmName;
+			final long taxed = hourTax;
 			Lang.say(player, () -> {
 				var message = Component.literal(Lang.tr("[Loja] Clientes compraram ") + sold + Lang.tr(" itens: "))
 						.withStyle(ChatFormatting.GREEN);
@@ -676,6 +703,10 @@ public final class CareerEngine {
 				if (toFirm > 0) {
 					message.append(Component.literal((personal > 0 ? " • " : "") + "+" + Economy.format(toFirm)
 							+ Lang.t(" no caixa de ", " to the cash of ") + firmLabel).withStyle(ChatFormatting.AQUA));
+				}
+				if (taxed > 0) {
+					message.append(Component.literal(Lang.t(" (impostos -", " (taxes -") + Economy.format(taxed) + ")")
+							.withStyle(ChatFormatting.GRAY));
 				}
 				return message;
 			});
@@ -696,6 +727,27 @@ public final class CareerEngine {
 			}
 		}
 		return pos.immutable();
+	}
+
+	/** Item caro vendido: é raro, então merece festa (mensagem dourada e som). */
+	private static void bigSale(ServerPlayer player, String item, int amount, long revenue) {
+		Lang.say(player, () -> Component.literal(Lang.t("[Loja] Venda grande! ", "[Shop] Big sale! ")).withStyle(ChatFormatting.GOLD,
+				ChatFormatting.BOLD).append(Component.literal(Lang.t("Um cliente levou " + amount + "× " + item + " por ",
+				"A customer bought " + amount + "× " + item + " for ") + Economy.format(revenue) + "!").withStyle(ChatFormatting.YELLOW)));
+		ding(player, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE.value());
+	}
+
+	/**
+	 * Máximo que um cliente leva de um item: {@code max_per_customer}, e nunca mais que meia pilha
+	 * (64 → 32, 16 → 8, itens que não empilham → 1).
+	 */
+	public static int customerCap(int maxStackSize) {
+		return Math.max(1, Math.min(com.cmsj.data.EconomySettings.shops().maxPerCustomer(), maxStackSize / 2));
+	}
+
+	/** Orçamento de um cliente (centavos): em torno do configurado, às vezes bem maior (cliente rico). */
+	private static double customerBudget() {
+		return com.cmsj.data.EconomySettings.shops().customerBudget() * Math.exp(Math.clamp(RANDOM.nextGaussian(), -2, 3));
 	}
 
 	/** Clientes por hora sem a parte aleatória: base, nível, vila, Caixa e fregueses. */

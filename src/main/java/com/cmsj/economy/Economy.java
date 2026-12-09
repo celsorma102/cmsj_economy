@@ -32,6 +32,11 @@ public final class Economy {
 		}
 	}
 
+	/** Dinheiro em todos os bolsos (para medir a inflação). */
+	public static long totalWallets(MinecraftServer server) {
+		return data(server).total();
+	}
+
 	public static long getBalance(MinecraftServer server, UUID player) {
 		return data(server).getBalance(player);
 	}

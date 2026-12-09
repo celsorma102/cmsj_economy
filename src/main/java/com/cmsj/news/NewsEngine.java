@@ -360,6 +360,14 @@ public final class NewsEngine {
 				news.rumorEvent, news.rumorSource,
 				ed.gainers(), ed.losers(), ed.mostSold(), ed.mostSoldAmount(), ed.sector(), ed.sectorChange(),
 				ed.stock(), ed.stockChange(), ed.dividend(), ed.dividendYield(), ed.watch(),
-				rare, auctions, offers, ads, myShops, com.cmsj.data.EconomySettings.news().adPrice(), ranking, lastWeek, champ, message, kind));
+				rare, auctions, offers, ads, myShops, com.cmsj.data.EconomySettings.news().adPrice(), ranking, lastWeek, champ, message, kind,
+				central(server)));
+	}
+
+	private static NewsPayloads.Central central(MinecraftServer server) {
+		var tax = com.cmsj.tax.TaxEngine.data(server);
+		var settings = com.cmsj.data.EconomySettings.taxes();
+		return new NewsPayloads.Central(settings.enabled(), !tax.history.isEmpty(), tax.lastGrowth(), settings.targetGrowth(),
+				tax.lastMove, com.cmsj.tax.TaxState.salesTax, com.cmsj.tax.TaxState.incomeRate);
 	}
 }

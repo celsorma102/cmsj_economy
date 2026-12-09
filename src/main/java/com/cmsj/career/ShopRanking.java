@@ -110,6 +110,7 @@ public final class ShopRanking {
 		for (int i = 0; i < Math.min(com.cmsj.data.EconomySettings.shops().rankingPrizes().size(), rows.size()); i++) {
 			Row row = rows.get(i);
 			BankEngine.credit(server, row.uuid(), com.cmsj.data.EconomySettings.shops().prize(i));
+			com.cmsj.tax.TaxEngine.flow(server, "premios", com.cmsj.data.EconomySettings.shops().prize(i));
 			ServerPlayer player = server.getPlayerList().getPlayer(row.uuid());
 			if (i == 0) {
 				if (player != null) {

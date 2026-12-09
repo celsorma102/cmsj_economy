@@ -64,14 +64,25 @@ public final class EconomySettings {
 		).apply(i, Contracts::new));
 	}
 
-	public record Shops(double buyRange, int villageRadius, int caixaRadius, int rankingDays, List<Long> rankingPrizes) {
-		static final Shops DEFAULT = new Shops(8.0, 48, 8, 7, List.of(50000L, 25000L, 10000L));
+	/**
+	 * Lojas. Cada cliente NPC compra com chance {@code customerBuyChance} e traz um orçamento sorteado
+	 * em torno de {@code customerBudget} (centavos): leva quantas unidades o orçamento paga, até
+	 * {@code maxPerCustomer} (e meia pilha). Item mais caro que o orçamento só vende às vezes (chance
+	 * orçamento ÷ preço). A loja vende no máximo {@code maxItemsPerHour} itens por hora.
+	 */
+	public record Shops(double buyRange, int villageRadius, int caixaRadius, int rankingDays, List<Long> rankingPrizes,
+			double customerBuyChance, int maxPerCustomer, int maxItemsPerHour, long customerBudget) {
+		static final Shops DEFAULT = new Shops(8.0, 48, 8, 7, List.of(50000L, 25000L, 10000L), 0.5, 32, 64, 2000);
 		static final Codec<Shops> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.doubleRange(1, 64).optionalFieldOf("player_buy_range", DEFAULT.buyRange).forGetter(Shops::buyRange),
 				Codec.intRange(0, 256).optionalFieldOf("village_radius", DEFAULT.villageRadius).forGetter(Shops::villageRadius),
 				Codec.intRange(0, 32).optionalFieldOf("caixa_radius", DEFAULT.caixaRadius).forGetter(Shops::caixaRadius),
 				Codec.intRange(1, 365).optionalFieldOf("ranking_days", DEFAULT.rankingDays).forGetter(Shops::rankingDays),
-				Codec.LONG.listOf().optionalFieldOf("ranking_prizes", DEFAULT.rankingPrizes).forGetter(Shops::rankingPrizes)
+				Codec.LONG.listOf().optionalFieldOf("ranking_prizes", DEFAULT.rankingPrizes).forGetter(Shops::rankingPrizes),
+				Codec.doubleRange(0, 1).optionalFieldOf("customer_buy_chance", DEFAULT.customerBuyChance).forGetter(Shops::customerBuyChance),
+				Codec.intRange(1, 64).optionalFieldOf("max_per_customer", DEFAULT.maxPerCustomer).forGetter(Shops::maxPerCustomer),
+				Codec.intRange(1, 10000).optionalFieldOf("max_items_per_hour", DEFAULT.maxItemsPerHour).forGetter(Shops::maxItemsPerHour),
+				Codec.LONG.optionalFieldOf("customer_budget", DEFAULT.customerBudget).forGetter(Shops::customerBudget)
 		).apply(i, Shops::new));
 
 		/** Prêmio da posição {@code index} (0 = primeiro lugar), ou 0. */
@@ -96,6 +107,11 @@ public final class EconomySettings {
 				Codec.intRange(1, 365).fieldOf("days").forGetter(Term::days),
 				Codec.doubleRange(0, 10).fieldOf("rate").forGetter(Term::rate)
 		).apply(i, Term::new));
+
+		/** Rendimento de hoje: o Banco Central corta os juros quando a inflação está alta. */
+		public double effectiveRate() {
+			return rate * com.cmsj.tax.TaxState.rateFactor;
+		}
 	}
 
 	public record FixedIncome(List<Term> terms, long minAmount, int maxActive) {
@@ -145,9 +161,9 @@ public final class EconomySettings {
 				Codec.STRING.listOf().optionalFieldOf("dimensions", DEFAULT.dimensions).forGetter(Land::dimensions)
 		).apply(i, Land::new));
 
-		/** Preço do próximo chunk para quem já tem {@code owned}. */
+		/** Preço do próximo chunk para quem já tem {@code owned} (com a correção monetária). */
 		public long priceFor(int owned) {
-			return Math.round(price * (1 + priceGrowth * owned));
+			return com.cmsj.tax.TaxState.index(Math.round(price * (1 + priceGrowth * owned)));
 		}
 	}
 
@@ -159,29 +175,132 @@ public final class EconomySettings {
 				Codec.doubleRange(0, 1).optionalFieldOf("sell_bonus", DEFAULT.sellBonus).forGetter(Licenses::sellBonus),
 				Codec.intRange(0, 9).optionalFieldOf("max_active", DEFAULT.maxActive).forGetter(Licenses::maxActive)
 		).apply(i, Licenses::new));
+
+		/** Preço com a correção monetária. */
+		public long cost() {
+			return com.cmsj.tax.TaxState.index(price);
+		}
 	}
 
 	/**
 	 * Empresas de jogadores: abertas com custo e nível de carreira mínimo. A especialidade (uma
 	 * categoria do mercado) faz as lojas da empresa venderem mais desses produtos.
 	 */
-	public record Firms(long price, int minCareerLevel, double specialtyBonus, int customerBonus, double withdrawFee,
-			int maxMembers) {
-		static final Firms DEFAULT = new Firms(50000, 8, 0.15, 1, 0.05, 10);
+	public record Firms(long price, int minCareerLevel, double specialtyBonus, double subSpecialtyBonus, int customerBonus,
+			double withdrawFee, int maxMembers, long subChangePrice, FirmFinance finance) {
+		static final Firms DEFAULT = new Firms(50000, 8, 0.15, 0.10, 1, 0.05, 10, 10000, FirmFinance.DEFAULT);
 		static final Codec<Firms> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.LONG.optionalFieldOf("price", DEFAULT.price).forGetter(Firms::price),
 				Codec.intRange(0, 1000).optionalFieldOf("min_career_level", DEFAULT.minCareerLevel).forGetter(Firms::minCareerLevel),
 				Codec.doubleRange(0, 5).optionalFieldOf("specialty_bonus", DEFAULT.specialtyBonus).forGetter(Firms::specialtyBonus),
+				Codec.doubleRange(0, 5).optionalFieldOf("sub_specialty_bonus", DEFAULT.subSpecialtyBonus).forGetter(Firms::subSpecialtyBonus),
 				Codec.intRange(0, 20).optionalFieldOf("customer_bonus", DEFAULT.customerBonus).forGetter(Firms::customerBonus),
 				Codec.doubleRange(0, 1).optionalFieldOf("withdraw_fee", DEFAULT.withdrawFee).forGetter(Firms::withdrawFee),
-				Codec.intRange(1, 100).optionalFieldOf("max_members", DEFAULT.maxMembers).forGetter(Firms::maxMembers)
+				Codec.intRange(1, 100).optionalFieldOf("max_members", DEFAULT.maxMembers).forGetter(Firms::maxMembers),
+				Codec.LONG.optionalFieldOf("sub_change_price", DEFAULT.subChangePrice).forGetter(Firms::subChangePrice),
+				FirmFinance.CODEC.optionalFieldOf("finance", DEFAULT.finance).forGetter(Firms::finance)
 		).apply(i, Firms::new));
+
+		/** Custo de abrir, com a correção monetária. */
+		public long openCost() {
+			return com.cmsj.tax.TaxState.index(price);
+		}
+
+		/** Custo de trocar a sub-área, com a correção monetária. */
+		public long subChangeCost() {
+			return com.cmsj.tax.TaxState.index(subChangePrice);
+		}
+	}
+
+	/**
+	 * Empresas, fase 2: abrir capital (IPO), empréstimo empresarial e salários. O preço da ação é
+	 * (caixa - dívida + {@code valuation_days} × faturamento do dia) ÷ {@code total_shares}.
+	 */
+	public record FirmFinance(long ipoFee, long ipoMinRevenue, int totalShares, int valuationDays, int maxFloat,
+			int maxPayout, double loanLimitDays, double loanDailyRate, int loanDays, long maxSalary, boolean npcInvestors,
+			double npcTradeShare) {
+		static final FirmFinance DEFAULT = new FirmFinance(50000, 200000, 1000, 7, 49, 50, 3.0, 0.06, 7, 100000, true, 0.03);
+		static final Codec<FirmFinance> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("ipo_fee", DEFAULT.ipoFee).forGetter(FirmFinance::ipoFee),
+				Codec.LONG.optionalFieldOf("ipo_min_revenue", DEFAULT.ipoMinRevenue).forGetter(FirmFinance::ipoMinRevenue),
+				Codec.intRange(10, 1_000_000).optionalFieldOf("total_shares", DEFAULT.totalShares).forGetter(FirmFinance::totalShares),
+				Codec.intRange(0, 100).optionalFieldOf("valuation_days", DEFAULT.valuationDays).forGetter(FirmFinance::valuationDays),
+				Codec.intRange(1, 100).optionalFieldOf("max_float", DEFAULT.maxFloat).forGetter(FirmFinance::maxFloat),
+				Codec.intRange(0, 100).optionalFieldOf("max_payout", DEFAULT.maxPayout).forGetter(FirmFinance::maxPayout),
+				Codec.doubleRange(0, 100).optionalFieldOf("loan_limit_days", DEFAULT.loanLimitDays).forGetter(FirmFinance::loanLimitDays),
+				Codec.doubleRange(0, 1).optionalFieldOf("loan_daily_rate", DEFAULT.loanDailyRate).forGetter(FirmFinance::loanDailyRate),
+				Codec.intRange(1, 100).optionalFieldOf("loan_days", DEFAULT.loanDays).forGetter(FirmFinance::loanDays),
+				Codec.LONG.optionalFieldOf("max_salary", DEFAULT.maxSalary).forGetter(FirmFinance::maxSalary),
+				Codec.BOOL.optionalFieldOf("npc_investors", DEFAULT.npcInvestors).forGetter(FirmFinance::npcInvestors),
+				Codec.doubleRange(0, 1).optionalFieldOf("npc_trade_share", DEFAULT.npcTradeShare).forGetter(FirmFinance::npcTradeShare)
+		).apply(i, FirmFinance::new));
+	}
+
+	/** Imposto de renda progressivo: isento até {@code exempt} por dia; a 2ª faixa paga o dobro. */
+	public record IncomeTax(long exempt, long bracket2, double min, double max) {
+		static final IncomeTax DEFAULT = new IncomeTax(5000, 25000, 0.05, 0.10);
+		static final Codec<IncomeTax> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("exempt", DEFAULT.exempt).forGetter(IncomeTax::exempt),
+				Codec.LONG.optionalFieldOf("bracket2", DEFAULT.bracket2).forGetter(IncomeTax::bracket2),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("min", DEFAULT.min).forGetter(IncomeTax::min),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("max", DEFAULT.max).forGetter(IncomeTax::max)
+		).apply(i, IncomeTax::new));
+	}
+
+	/** Imposto sobre fortuna: sobre o saldo da conta acima de {@code threshold}, uma vez por dia. */
+	public record WealthTax(boolean enabled, long threshold, double max) {
+		static final WealthTax DEFAULT = new WealthTax(true, 500000, 0.002);
+		static final Codec<WealthTax> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.BOOL.optionalFieldOf("enabled", DEFAULT.enabled).forGetter(WealthTax::enabled),
+				Codec.LONG.optionalFieldOf("threshold", DEFAULT.threshold).forGetter(WealthTax::threshold),
+				Codec.doubleRange(0, 0.05).optionalFieldOf("max", DEFAULT.max).forGetter(WealthTax::max)
+		).apply(i, WealthTax::new));
+	}
+
+	/**
+	 * Correção monetária: preços fixos (terreno, licença, empresa) acompanham o dinheiro médio por
+	 * jogador, a partir de {@code reference}.
+	 */
+	public record Indexation(boolean enabled, long reference, double max, double dailyStep) {
+		static final Indexation DEFAULT = new Indexation(true, 300000, 5.0, 0.05);
+		static final Codec<Indexation> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.BOOL.optionalFieldOf("enabled", DEFAULT.enabled).forGetter(Indexation::enabled),
+				Codec.LONG.optionalFieldOf("reference", DEFAULT.reference).forGetter(Indexation::reference),
+				Codec.doubleRange(1, 100).optionalFieldOf("max", DEFAULT.max).forGetter(Indexation::max),
+				Codec.doubleRange(0, 1).optionalFieldOf("daily_step", DEFAULT.dailyStep).forGetter(Indexation::dailyStep)
+		).apply(i, Indexation::new));
+	}
+
+	/**
+	 * Impostos e Banco Central: todo dia mede quanto o dinheiro por jogador cresceu; acima da meta, a
+	 * "pressão" sobe um degrau e todas as alíquotas sobem junto (abaixo da metade da meta, descem).
+	 */
+	public record Taxes(boolean enabled, double targetGrowth, double step, double startPressure, double salesMin,
+			double salesMax, double companyMin, double companyMax, double fixedIncomeMinFactor, IncomeTax income,
+			WealthTax wealth, Indexation indexation) {
+		static final Taxes DEFAULT = new Taxes(true, 0.03, 0.05, 0.2, 0.0, 0.08, 0.02, 0.06, 0.5, IncomeTax.DEFAULT,
+				WealthTax.DEFAULT, Indexation.DEFAULT);
+		static final Codec<Taxes> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.BOOL.optionalFieldOf("enabled", DEFAULT.enabled).forGetter(Taxes::enabled),
+				Codec.doubleRange(0, 1).optionalFieldOf("target_growth", DEFAULT.targetGrowth).forGetter(Taxes::targetGrowth),
+				Codec.doubleRange(0, 1).optionalFieldOf("step", DEFAULT.step).forGetter(Taxes::step),
+				Codec.doubleRange(0, 1).optionalFieldOf("start_pressure", DEFAULT.startPressure).forGetter(Taxes::startPressure),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("sales_min", DEFAULT.salesMin).forGetter(Taxes::salesMin),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("sales_max", DEFAULT.salesMax).forGetter(Taxes::salesMax),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("company_min", DEFAULT.companyMin).forGetter(Taxes::companyMin),
+				Codec.doubleRange(0, 0.5).optionalFieldOf("company_max", DEFAULT.companyMax).forGetter(Taxes::companyMax),
+				Codec.doubleRange(0, 1).optionalFieldOf("fixed_income_min_factor", DEFAULT.fixedIncomeMinFactor).forGetter(Taxes::fixedIncomeMinFactor),
+				IncomeTax.CODEC.optionalFieldOf("income", DEFAULT.income).forGetter(Taxes::income),
+				WealthTax.CODEC.optionalFieldOf("wealth", DEFAULT.wealth).forGetter(Taxes::wealth),
+				Indexation.CODEC.optionalFieldOf("indexation", DEFAULT.indexation).forGetter(Taxes::indexation)
+		).apply(i, Taxes::new));
 	}
 
 	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news,
-			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land, Firms firms) {
+			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land, Firms firms, Taxes taxes) {
 		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT,
-				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT, Firms.DEFAULT);
+				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT, Firms.DEFAULT,
+				Taxes.DEFAULT);
 		public static final Codec<Values> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Bank.CODEC.optionalFieldOf("bank", Bank.DEFAULT).forGetter(Values::bank),
 				Market.CODEC.optionalFieldOf("market", Market.DEFAULT).forGetter(Values::market),
@@ -192,7 +311,8 @@ public final class EconomySettings {
 				Insurance.CODEC.optionalFieldOf("insurance", Insurance.DEFAULT).forGetter(Values::insurance),
 				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses),
 				Land.CODEC.optionalFieldOf("land", Land.DEFAULT).forGetter(Values::land),
-				Firms.CODEC.optionalFieldOf("companies", Firms.DEFAULT).forGetter(Values::firms)
+				Firms.CODEC.optionalFieldOf("companies", Firms.DEFAULT).forGetter(Values::firms),
+				Taxes.CODEC.optionalFieldOf("taxes", Taxes.DEFAULT).forGetter(Values::taxes)
 		).apply(i, Values::new));
 	}
 
@@ -248,6 +368,10 @@ public final class EconomySettings {
 
 	public static Firms firms() {
 		return current.firms;
+	}
+
+	public static Taxes taxes() {
+		return current.taxes;
 	}
 
 	/** Lê e mescla todas as cópias do arquivo, de baixo para cima na lista de datapacks. */

@@ -37,6 +37,7 @@ public class CMSJ_economy implements ModInitializer {
 		com.cmsj.network.ShopPayloads.register();
 		com.cmsj.career.ShopService.register();
 		com.cmsj.news.NewsEngine.register();
+		com.cmsj.tax.TaxEngine.register();
 		MarketPayloads.register();
 		com.cmsj.data.SettingsSync.register();
 		// Datapacks: catálogo do mercado e settings.json (relidos a cada /reload).
@@ -73,6 +74,7 @@ public class CMSJ_economy implements ModInitializer {
 		MarketEngine.HOURLY_LISTENERS.add(AuctionEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.land.LandEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.firm.FirmEngine::hourly);
+		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.tax.TaxEngine::hourly);
 
 		// Morrer com dinheiro no bolso: perde 90%.
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {

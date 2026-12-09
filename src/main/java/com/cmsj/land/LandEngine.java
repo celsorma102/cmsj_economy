@@ -197,6 +197,7 @@ public final class LandEngine {
 		long total = Math.min(cents, account + wallet);
 		long fromAccount = Math.min(account, total);
 		bank.accounts.put(player, account - fromAccount);
+		com.cmsj.tax.TaxEngine.flow(server, "terras", -total);
 		bank.markDirty();
 		if (total > fromAccount) {
 			Economy.add(server, player, -(total - fromAccount));

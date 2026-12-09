@@ -167,7 +167,7 @@ public final class MarketPayloads {
 	public record Snapshot(boolean open, long balance, long totalHours, int hourTicks, int messageKind, String message,
 			List<ItemRow> items, List<EventRow> events, List<OfferRow> offers, ContractView contracts, CareerView career,
 			BankView bank, List<CompanyRow> companies, List<AuctionRow> auctions, int tab, LandPayloads.LandView land,
-			FirmPayloads.FirmView firm)
+			FirmPayloads.FirmView firm, TaxPayloads.TaxView tax)
 			implements CustomPacketPayload {
 		public static final Type<Snapshot> TYPE = new Type<>(CMSJ_economy.id("market_snapshot"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC =
@@ -196,6 +196,7 @@ public final class MarketPayloads {
 			buf.writeVarInt(tab);
 			land.write(buf);
 			firm.write(buf);
+			tax.write(buf);
 		}
 
 		private static Snapshot read(RegistryFriendlyByteBuf buf) {
@@ -235,7 +236,7 @@ public final class MarketPayloads {
 			}
 			return new Snapshot(open, balance, hours, hourTicks, kind, message, items, events, offers, contracts, career,
 					bank, companies, auctions, buf.readVarInt(), LandPayloads.LandView.read(buf),
-					FirmPayloads.FirmView.read(buf));
+					FirmPayloads.FirmView.read(buf), TaxPayloads.TaxView.read(buf));
 		}
 
 		@Override

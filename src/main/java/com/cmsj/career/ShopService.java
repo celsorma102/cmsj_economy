@@ -75,13 +75,15 @@ public final class ShopService {
 		for (MarketCatalog.Entry entry : MarketCatalog.all()) {
 			prices.add(new ShopPayloads.PriceRow(entry.id(), MarketEngine.midPrice(market, entry) * (1.0 + shop.marginFor(entry.id())),
 					shop.itemMargins.containsKey(entry.id()) ? shop.marginIndexFor(entry.id()) : -1,
-					(int) Math.clamp(entry.liquidity() / 6.0, 1, 64),
+					CareerEngine.customerCap(net.minecraft.core.registries.BuiltInRegistries.ITEM
+							.getValue(net.minecraft.resources.Identifier.parse(entry.id())).getDefaultMaxStackSize()),
 					MarketEngine.buyPrice(market, entry), MarketEngine.sellPrice(market, entry)));
 		}
 		long today = shop.history.stream().mapToLong(Long::longValue).sum();
 		int status = hasStock(container) ? 0 : 1;
 		int careerLevel = found.profile().level();
 		List<ShopRanking.Row> ranking = ShopRanking.current(level.getServer());
+		com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(level.getServer(), found.owner(), shop);
 		ShopPayloads.Panel panel = new ShopPayloads.Panel(shop.id, found.profile().shops.indexOf(shop) + 1,
 				found.profile().shops.size(), shop.dimension, shop.pos, status,
 				shop.history.isEmpty() ? 0 : shop.history.getLast(), today, shop.revenueTotal, List.copyOf(shop.history),
@@ -92,7 +94,9 @@ public final class ShopService {
 				ShopRanking.hoursLeft(level.getServer()),
 				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::name).toList(),
 				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::revenue).toList(),
-				com.cmsj.news.NewsEngine.adBonus(level.getServer(), shop.id));
+				com.cmsj.news.NewsEngine.adBonus(level.getServer(), shop.id),
+				firm == null ? "" : firm.name, firm == null ? "" : firm.specialty, com.cmsj.firm.FirmEngine.customerBonus(firm),
+				firm == null ? "" : firm.subSpecialty);
 		ServerPlayNetworking.send(player, panel);
 	}
 

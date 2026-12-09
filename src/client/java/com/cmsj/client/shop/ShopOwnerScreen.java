@@ -130,9 +130,31 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		int y = py + 6;
 
 		// Título e status.
-		g.text(font, Lang.t("Loja ", "Shop ") + p.index(), x, y, C_GOLD, false);
+		String shopTitle = Lang.t("Loja ", "Shop ") + p.index();
+		g.text(font, shopTitle, x, y, C_GOLD, false);
 		String status = p.status() == 0 ? "● " + Lang.t("Aberta", "Open") : "● " + Lang.t("Sem estoque", "Out of stock");
 		g.text(font, status, x + w - font.width(status), y, p.status() == 0 ? C_GREEN : C_GOLD, false);
+		if (!p.firmName().isEmpty()) {
+			// Loja de empresa: nome dela no título; a renda vai para o caixa.
+			int fx = x + font.width(shopTitle) + 6;
+			int fw = x + w - font.width(status) - 6 - fx;
+			com.cmsj.client.ScrollText.draw(g, font, "⌂ " + p.firmName(), fw, fx, y, C_TEXT, false);
+			if (inside(mx, my, fx, y, fw, 9)) {
+				com.cmsj.market.MarketCategory spec = firmSpecialty(p.specialty());
+				var firmSettings = com.cmsj.data.EconomySettings.firms();
+				g.setComponentTooltipForNextFrame(font, List.of(
+						Component.literal(p.firmName()).withColor(C_GOLD),
+						Component.literal(Lang.t("Loja da empresa: a renda vai para o caixa dela.",
+								"Company shop: its income goes to the company cash.")).withColor(C_MUTED),
+						Component.literal(Lang.t("Especialidade: ", "Specialty: ") + spec.label() + " +"
+								+ Math.round(firmSettings.specialtyBonus() * 100) + "%").withColor(C_GREEN),
+						Component.literal(Lang.t("Esses produtos saem 2x mais.", "These products sell 2x as often.")).withColor(C_MUTED),
+						Component.literal(p.subSpecialty().isEmpty() ? Lang.t("Sem sub-área.", "No sub-area.")
+								: Lang.t("Sub-área: ", "Sub-area: ") + firmSpecialty(p.subSpecialty()).label() + " +"
+										+ Math.round(firmSettings.subSpecialtyBonus() * 100) + "%").withColor(C_BLUE)),
+						mx, my);
+			}
+		}
 		y += 11;
 		String dim = p.dimension().replace("minecraft:", "");
 		String where = p.pos().getX() + " " + p.pos().getY() + " " + p.pos().getZ()
@@ -191,6 +213,9 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		chips.add(new String[] {Lang.t("Vila +", "Village +") + p.village(), p.village() > 0 ? "green" : "dis"});
 		chips.add(new String[] {Lang.t("Caixa +", "ATM +") + p.caixa(), p.caixa() > 0 ? "green" : "dis"});
 		chips.add(new String[] {Lang.t("Fregueses +", "Regulars +") + p.loyaltyBonus(), p.loyaltyBonus() > 0 ? "purple" : "dis"});
+		if (!p.firmName().isEmpty()) {
+			chips.add(new String[] {Lang.t("Empresa +", "Company +") + p.firmBonus(), p.firmBonus() > 0 ? "gold" : "dis"});
+		}
 		int chipY = y;
 		int chipsTop = y;
 		for (String[] chip : chips) {
@@ -203,6 +228,7 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 				case "blue" -> C_BLUE;
 				case "green" -> C_GREEN;
 				case "purple" -> C_PURPLE;
+				case "gold" -> C_GOLD;
 				case "dis" -> C_DISABLED;
 				default -> C_TEXT;
 			};
@@ -215,7 +241,8 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 					Component.literal(Lang.t("Nível: cresce com o nível da carreira.", "Level: grows with your career level.")).withColor(C_MUTED),
 					Component.literal(Lang.t("Vila: sino de vila a até 48 blocos.", "Village: a village bell within 48 blocks.")).withColor(C_MUTED),
 					Component.literal(Lang.t("Caixa: um Caixa a até 8 blocos.", "ATM: a Cash Machine within 8 blocks.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Fregueses: +1 com 35% de fidelidade, +2 com 75%.", "Regulars: +1 at 35% loyalty, +2 at 75%.")).withColor(C_MUTED)),
+					Component.literal(Lang.t("Fregueses: +1 com 35% de fidelidade, +2 com 75%.", "Regulars: +1 at 35% loyalty, +2 at 75%.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Empresa: loja vinculada a uma empresa.", "Company: shop linked to a company.")).withColor(C_MUTED)),
 					mx, my);
 		}
 		y = chipY + 14;
@@ -350,8 +377,19 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 					+ Lang.t(" / un.", " each")).withColor(C_GOLD));
 			lines.add(Component.literal(Lang.t("Mercado: compra ", "Market: buy ") + Economy.formatPrice(row.marketBuy())
 					+ Lang.t(" • venda ", " • sell ") + Economy.formatPrice(row.marketSell())).withColor(C_MUTED));
-			lines.add(Component.literal(Lang.t("Até " + row.cap() + " por cliente", "Up to " + row.cap() + " per customer"))
-					.withColor(C_MUTED));
+			var rules = com.cmsj.data.EconomySettings.shops();
+			double budget = rules.customerBudget();
+			if (row.unit() > budget) {
+				long every = Math.max(2, Math.round(row.unit() / budget));
+				lines.add(Component.literal(Lang.t("Item caro: ~1 cliente em " + every + " leva 1",
+						"Pricey item: ~1 customer in " + every + " buys 1")).withColor(C_MUTED));
+			} else {
+				int typical = (int) Math.clamp(Math.floor(budget / Math.max(row.unit(), 0.01)), 1, row.cap());
+				lines.add(Component.literal(Lang.t("Cliente leva ~" + typical + " (até " + row.cap() + ")",
+						"Customers take ~" + typical + " (up to " + row.cap() + ")")).withColor(C_MUTED));
+			}
+			lines.add(Component.literal(Lang.t("Loja vende até " + rules.maxItemsPerHour() + " itens/h",
+					"Shop sells up to " + rules.maxItemsPerHour() + " items/h")).withColor(C_DISABLED));
 			int[] margins = CareerLevels.SHOP_MARGINS;
 			String m = row.itemMargin() >= 0
 					? Lang.t("Margem deste item: +", "This item's markup: +") + margins[row.itemMargin()] + "%"
@@ -395,5 +433,13 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 	@Override
 	protected boolean hasClickedOutside(double mx, double my) {
 		return !inside(mx, my, px, py, PW, PH) && super.hasClickedOutside(mx, my);
+	}
+
+	private static com.cmsj.market.MarketCategory firmSpecialty(String name) {
+		try {
+			return com.cmsj.market.MarketCategory.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return com.cmsj.market.MarketCategory.MISC;
+		}
 	}
 }

@@ -19,6 +19,7 @@ cada jogador.
 - [Lojas de baú](#lojas-de-baú)
 - [Terrenos](#terrenos)
 - [Empresas](#empresas)
+- [Impostos e Banco Central](#impostos-e-banco-central)
 - [Jornal diário](#jornal-diário)
 - [Multiplayer](#multiplayer)
 - [Comandos](#comandos)
@@ -115,7 +116,10 @@ A partir do nível 4 da carreira, abra um baú ou barril e clique em **Transform
 do baú. Para fechar a loja, abra o baú e use **Fechar loja** no painel do dono.
 
 - **Clientes** aparecem a cada hora e compram do estoque. Mais clientes vêm com nível alto, uma vila por
-  perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal.
+  perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal. Só metade dos clientes compra. Cada um traz
+  um orçamento (em torno de $20, às vezes bem mais): leva muitas unidades do que é barato (até 32, ou meia
+  pilha) e poucas do que é caro. Item mais caro que o orçamento demora para sair, só de vez em quando. Quando
+  sai, vem um aviso dourado de **Venda grande!** com som. Uma loja vende no máximo 64 itens por hora.
 - **Tela própria para o dono.** Mostra o faturamento das últimas 24 horas, o lucro, os clientes, a fidelidade
   e a margem de lucro. A margem pode ser definida para a loja inteira ou para cada item (role o mouse sobre
   ele).
@@ -157,6 +161,8 @@ bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
 - **Especialidade.** Ao abrir, escolha o tipo de produto (Minérios, Comida, Ferramentas...). As lojas da
   empresa vendem esses produtos 15% mais caro aos clientes NPC, e os clientes procuram esses itens 2x mais.
   Toda loja da empresa ainda recebe +1 cliente por hora.
+- **Sub-área.** Escolha também uma segunda categoria, diferente da principal, que rende +10%. O dono troca
+  a sub-área clicando nela no topo da aba; a troca custa $100 do caixa da empresa.
 - **Caixa.** Lojas vinculadas pagam no caixa da empresa (clientes NPC e compras de jogadores). Qualquer membro
   faz aporte; só o dono saca, para a conta dele, com taxa de 5%.
 - **Lojas e terrenos.** Cada membro vincula as próprias lojas e terrenos na lista da aba. Lojas vinculadas
@@ -167,7 +173,65 @@ bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
   dono (ninguém perde o terreno).
 - **Membros.** Dono e gerentes convidam jogadores online (até 10 contando convites); o convidado aceita na
   mesma aba. O dono promove funcionários a gerente. Quem sai ou é removido leva as lojas e terrenos de volta.
-- **Fechar.** O dono fecha a empresa com dois cliques; o caixa vai para a conta dele e tudo é desvinculado.
+- **Marcos (★).** A empresa tem 10 níveis, de Startup a Império. Para subir, cumpre as metas do próximo nível:
+  vendas totais, lojas vinculadas, membros e terrenos vinculados. A aba mostra o progresso de cada meta. Cada
+  nível dá um prêmio no caixa e melhorias que se somam: mais bônus na área principal e na sub-área, mais
+  clientes por hora, mais vagas de membro, taxa de saque menor e limite de empréstimo maior. A subida é
+  anunciada no chat para todos.
+
+  | Nível | Nome | Vendas totais | Lojas | Membros | Terrenos | Prêmio |
+  |---|---|---|---|---|---|---|
+  | 1 | Startup | — | — | 1 | — | — |
+  | 2 | Pequena empresa | $1.000 | 2 | 1 | 0 | $100 |
+  | 3 | Comércio local | $4.000 | 3 | 2 | 0 | $250 |
+  | 4 | Empresa regional | $12.000 | 4 | 3 | 1 | $500 |
+  | 5 | Rede de lojas | $25.000 | 5 | 3 | 1 | $800 |
+  | 6 | Grande empresa | $50.000 | 6 | 4 | 2 | $1.200 |
+  | 7 | Corporação | $90.000 | 8 | 5 | 2 | $1.800 |
+  | 8 | Conglomerado | $150.000 | 10 | 6 | 3 | $2.500 |
+  | 9 | Multinacional | $240.000 | 11 | 7 | 3 | $3.500 |
+  | 10 | Império | $360.000 | 12 | 8 | 4 | $5.000 |
+- **Relatório.** Gráfico do faturamento hora a hora nas últimas 24 h e ranking das lojas da empresa.
+- **Salários.** O dono define um salário diário para gerentes e outro para funcionários. Ele é pago do caixa
+  à meia-noite do mercado, direto na conta. Se faltar caixa, a empresa fica devendo e paga isso primeiro no
+  dia seguinte. Salário é renda: paga imposto de renda como lojas, contratos e dividendos.
+- **Banco.** Empréstimo empresarial de até 3× as vendas das últimas 24 h, que vai para o caixa. Os juros são
+  de 6% ao dia, como o empréstimo pessoal, e as parcelas saem do caixa por 7 dias. Enquanto a empresa deve,
+  ninguém saca do caixa. Com parcela atrasada, os dividendos também param.
+- **Bolsa (IPO).** Com $2.000 em vendas totais, o dono abre o capital por $500 do caixa e oferece até 49% de
+  1.000 ações. Elas aparecem em **Finanças › Ações** com ⌂ antes do nome. O preço é (caixa - dívida + 7 dias de
+  vendas) ÷ 1.000, e sobe ou desce até 25% conforme as vendas crescem ou caem em relação ao dia anterior. Quem compra paga o caixa da empresa; quem vende recebe do caixa. O dono escolhe quanto das
+  vendas do dia vira dividendo (até 50%), pago à meia-noite aos acionistas.
+  **Investidores NPC** também negociam a cada hora, mas em uma hora não colocam mais que 1/24 das vendas do dia. Com vendas subindo e dividendos altos, eles compram, e o
+  dinheiro entra no caixa. Com vendas caindo ou empréstimo atrasado, eles vendem, e a empresa paga com o
+  caixa. A aba Bolsa mostra quantas ações eles têm, o humor deles e o que fizeram na última hora.
+- **CEO e COO.** Quem abre a empresa é o CEO. Na lista de membros, o CEO pode nomear um membro como **COO**,
+  o segundo dono. O COO faz tudo que o CEO faz: saca do caixa, define salários, pega empréstimo, abre capital,
+  escolhe dividendos, troca a sub-área e promove ou rebaixa gerentes. Só o CEO fecha a empresa e escolhe ou
+  tira o COO, e só pode haver um. Nomear outro COO faz o atual voltar a gerente. O COO pode sair da empresa
+  normalmente. CEO e COO não podem comprar ações da própria empresa.
+- **Fechar.** O CEO fecha a empresa com dois cliques. O empréstimo é quitado e as ações do público são
+  recompradas pelo caixa; o resto vai para a conta do dono e tudo é desvinculado.
+
+## Impostos e Banco Central
+
+Para a economia não inflar, o dinheiro que os NPCs pagam é tributado, e o imposto sai do jogo. Tudo aparece em
+**Finanças › Impostos**.
+
+- **Vendas ao mercado.** De 0% a 8%, descontado na hora (a tela de venda já mostra o total líquido).
+- **Imposto de renda.** Sobre a renda do dia vinda de lojas, contratos e dividendos. Isento até $50 por dia;
+  de 5% a 10% até $250 e o dobro acima disso. A isenção volta na virada do dia.
+- **Empresas.** De 2% a 6% do que clientes NPC pagam às lojas da empresa.
+- **Fortuna.** Até 0,2% por dia do saldo da conta acima de $5.000.
+- **Banco Central.** Todo dia mede quanto o dinheiro por jogador ativo cresceu e usa a média dos últimos 3 dias,
+  para que um dia atípico não mude os impostos. Acima da meta (3% ao dia), a "pressão" sobe um degrau de 5% e todas as alíquotas sobem juntas; abaixo da metade da meta, descem. Com pressão alta,
+  a renda fixa também paga menos juros. As decisões saem no chat e na Gazeta.
+- **Relatório da economia.** Todo dia o log do servidor mostra quanto dinheiro foi criado e destruído e de onde
+  veio: mercado, lojas, contratos, dividendos, juros, prêmios, investidores NPC, terras, empresas e fortuna. Use
+  esse relatório para ajustar o `settings.json` com números reais.
+- **Correção monetária.** Terrenos, licenças e abrir ou mudar empresa acompanham o dinheiro médio por jogador
+  (nunca abaixo do preço base, até 5×).
+- Tudo pode ser ajustado ou desligado por datapack (`taxes` no `settings.json`).
 
 ## Jornal diário
 

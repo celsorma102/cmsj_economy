@@ -95,13 +95,13 @@ public final class ShopPayloads {
 			int base, int levelBonus, int village, int caixa, int loyaltyBonus, int loyalty,
 			int margin, boolean sellToPlayers, List<PriceRow> prices,
 			int weekRank, int weekCount, long weekRevenue, int weekHoursLeft, List<String> topNames, List<Long> topValues,
-			int adBonus) implements CustomPacketPayload {
+			int adBonus, String firmName, String specialty, int firmBonus, String subSpecialty) implements CustomPacketPayload {
 		public static final Type<Panel> TYPE = new Type<>(CMSJ_economy.id("shop_panel"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Panel> CODEC =
 				CustomPacketPayload.codec(Panel::write, Panel::read);
 
 		public int customers() {
-			return base + levelBonus + village + caixa + loyaltyBonus + adBonus;
+			return base + levelBonus + village + caixa + loyaltyBonus + adBonus + firmBonus;
 		}
 
 		private void write(RegistryFriendlyByteBuf buf) {
@@ -136,6 +136,10 @@ public final class ShopPayloads {
 				buf.writeVarLong(topValues.get(i));
 			}
 			buf.writeVarInt(adBonus);
+			buf.writeUtf(firmName, 64);
+			buf.writeUtf(specialty, 32);
+			buf.writeVarInt(firmBonus);
+			buf.writeUtf(subSpecialty, 32);
 		}
 
 		private static Panel read(RegistryFriendlyByteBuf buf) {
@@ -179,7 +183,8 @@ public final class ShopPayloads {
 			}
 			return new Panel(shopId, index, count, dimension, pos, status, lastRevenue, today, total, history,
 					base, levelBonus, village, caixa, loyaltyBonus, loyalty, margin, sellToPlayers, prices,
-					weekRank, weekCount, weekRevenue, weekHoursLeft, topNames, topValues, buf.readVarInt());
+					weekRank, weekCount, weekRevenue, weekHoursLeft, topNames, topValues, buf.readVarInt(), buf.readUtf(64),
+					buf.readUtf(32), buf.readVarInt(), buf.readUtf(32));
 		}
 
 		@Override

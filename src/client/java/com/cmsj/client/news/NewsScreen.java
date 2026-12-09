@@ -144,7 +144,18 @@ public class NewsScreen extends Screen {
 		// Manchete.
 		MarketEvent event = parseEvent(view.rumorEvent());
 		int hy = y0;
-		if (event == null) {
+		NewsPayloads.Central central = view.central();
+		if (event == null && central.enabled() && central.move() != 0) {
+			// Sem boato, a decisão do Banco Central vira a manchete.
+			boolean up = central.move() > 0;
+			g.text(font, Lang.t("BANCO CENTRAL", "CENTRAL BANK"), x0, hy, up ? RED : GREEN, false);
+			bigText(g, up ? Lang.t("Impostos sobem para frear a inflação", "Taxes rise to curb inflation")
+					: Lang.t("Inflação controlada: impostos caem", "Inflation under control: taxes fall"), x0, hy + 11, INK);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Inflação de ontem: " + pct(central.inflation()) + " (meta " + pct(central.target()) + "). Vendas "
+							+ pct(central.salesTax()) + ", IR " + pct(central.incomeRate()) + ".",
+					"Yesterday's inflation: " + pct(central.inflation()) + " (target " + pct(central.target()) + "). Sales "
+							+ pct(central.salesTax()) + ", income " + pct(central.incomeRate()) + "."), w, x0, hy + 31, INK_SOFT, false);
+		} else if (event == null) {
 			g.text(font, Lang.t("CALMARIA", "ALL QUIET"), x0, hy, INK_SOFT, false);
 			bigText(g, Lang.t("Dia tranquilo no mercado", "A quiet day at the market"), x0, hy + 11, INK);
 			g.text(font, Lang.t("Nenhum boato circula hoje. Bom dia para planejar e repor estoque.",
@@ -231,6 +242,18 @@ public class NewsScreen extends Screen {
 			com.cmsj.client.ScrollText.draw(g, font, view.watch(), colW, c2, sy, INK, false);
 			sy += 10;
 			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Analistas acham que está barata.", "Analysts think it's cheap."), colW, c2, sy, INK_FAINT, false);
+			sy += 14;
+		}
+		if (central.enabled() && sy + 20 <= y1) {
+			g.text(font, Lang.t("Banco Central", "Central Bank"), c2, sy, INK_SOFT, false);
+			sy += 10;
+			pair(g, c2, sy, colW, Lang.t("Inflação", "Inflation"), central.measured() ? pct(central.inflation()) : "—",
+					central.inflation() > central.target() ? RED : GREEN);
+			sy += 10;
+			if (sy + 10 <= y1) {
+				pair(g, c2, sy, colW, Lang.t("Imposto vendas / IR", "Sales tax / income"),
+						pct(central.salesTax()) + " / " + pct(central.incomeRate()), INK);
+			}
 		}
 	}
 

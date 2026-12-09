@@ -78,6 +78,10 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | shops | `player_buy_range` | 8.0 | Distância para comprar de outro jogador |
 | shops | `village_radius` / `caixa_radius` | 48 / 8 | Alcance dos bônus de vila e de Caixa |
 | shops | `ranking_days` | 7 | Duração da semana do ranking |
+| shops | `customer_buy_chance` | 0.5 | Chance de cada cliente NPC comprar algo |
+| shops | `max_per_customer` | 32 | Máximo que um cliente leva de um item (também limitado a meia pilha) |
+| shops | `customer_budget` | 2000 | Orçamento típico de um cliente (centavos). Mais caro que isso: venda rara, chance orçamento ÷ preço |
+| shops | `max_items_per_hour` | 64 | Itens que uma loja vende, no máximo, por hora |
 | shops | `ranking_prizes` | [50000, 25000, 10000] | Prêmios do 1º, 2º, 3º... (pode ter mais ou menos) |
 | news | `edition_price` / `ad_price` / `ad_hours` | 200 / 2000 / 24 | Jornal e classificados |
 | news | `fake_rumor_chance` | 0.3 | Chance de boato falso num dia calmo |
@@ -96,10 +100,30 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | land | `protect_explosions` | true | Explosões não quebram blocos de terreno comprado |
 | land | `dimensions` | superfície e Nether | Dimensões onde se compra terreno: `["minecraft:overworld"]` |
 | companies | `price` / `min_career_level` | 50000 / 8 | Custo para abrir uma empresa e nível de carreira exigido |
-| companies | `specialty_bonus` | 0.15 | Receita a mais nos produtos da especialidade (vendas a clientes NPC) |
+| companies | `specialty_bonus` | 0.15 | Receita a mais nos produtos da área principal (vendas a clientes NPC) |
+| companies | `sub_specialty_bonus` | 0.1 | Receita a mais nos produtos da sub-área |
+| companies | `sub_change_price` | 10000 | Custo, tirado do caixa da empresa, para trocar a sub-área |
 | companies | `customer_bonus` | 1 | Clientes NPC a mais por hora em cada loja da empresa |
 | companies | `withdraw_fee` | 0.05 | Taxa quando o dono saca do caixa |
 | companies | `max_members` | 10 | Membros por empresa, contando convites pendentes |
+| companies.finance | `ipo_fee` / `ipo_min_revenue` | 50000 / 200000 | Custo de abrir capital (do caixa) e vendas totais exigidas |
+| companies.finance | `total_shares` / `max_float` | 1000 / 49 | Ações de cada empresa e % máximo oferecido ao público |
+| companies.finance | `valuation_days` | 7 | Preço da ação = (caixa - dívida + N dias de vendas) ÷ ações |
+| companies.finance | `max_payout` | 50 | % máximo das vendas do dia pago como dividendo |
+| companies.finance | `loan_limit_days` / `loan_daily_rate` / `loan_days` | 3.0 / 0.06 / 7 | Limite do empréstimo (× vendas de 24 h), juros ao dia e prazo |
+| companies.finance | `max_salary` | 100000 | Salário diário máximo por membro |
+| companies.finance | `npc_investors` / `npc_trade_share` | true / 0.03 | Investidores NPC ligados e quanto do lote oferecido negociam por hora, no máximo |
+| taxes | `enabled` | true | Liga os impostos e o Banco Central (`false` zera tudo, inclusive a correção monetária) |
+| taxes | `target_growth` / `step` | 0.03 / 0.05 | Meta de crescimento diário do dinheiro por jogador (média dos últimos 3 dias) e quanto a pressão (0 a 1) anda por dia |
+| taxes | `start_pressure` | 0.2 | Pressão no começo do mundo |
+| taxes | `sales_min` / `sales_max` | 0 / 0.08 | Imposto sobre vendas ao mercado, com pressão 0 e 1 |
+| taxes | `company_min` / `company_max` | 0.02 / 0.06 | Imposto sobre o faturamento das empresas (clientes NPC) |
+| taxes | `fixed_income_min_factor` | 0.5 | Juros da renda fixa com pressão máxima (×0,5) |
+| taxes | `income.exempt` / `income.bracket2` | 5000 / 25000 | Renda diária isenta e início da 2ª faixa do IR (centavos) |
+| taxes | `income.min` / `income.max` | 0.05 / 0.1 | IR da 1ª faixa (a 2ª paga o dobro) |
+| taxes | `wealth.enabled` / `wealth.threshold` / `wealth.max` | true / 500000 / 0.002 | Imposto diário sobre o saldo da conta acima do limite |
+| taxes | `indexation.enabled` / `indexation.reference` | true / 300000 | Correção monetária e o dinheiro por jogador que vale ×1 |
+| taxes | `indexation.max` / `indexation.daily_step` | 5 / 0.05 | Teto da correção e quanto ela anda por dia |
 
 Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor. Listas como `terms`,
 `plans` e `ranking_prizes` são trocadas inteiras: traga a lista completa que quiser.

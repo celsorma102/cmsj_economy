@@ -76,7 +76,7 @@ public final class BankProducts {
 					"Not enough in your checking account. Deposit first."));
 		}
 		EconomySettings.Term term = settings.terms().get(termIndex);
-		long payout = Math.round(amount * (1 + term.rate()));
+		long payout = Math.round(amount * (1 + term.effectiveRate()));
 		int hours = term.days() * MarketEngine.HOURS_PER_DAY;
 		data.accounts.put(player.getUUID(), data.account(player.getUUID()) - amount);
 		list.add(new BankData.Investment(data.nextId++, amount, payout, hours, hours));
@@ -102,6 +102,7 @@ public final class BankProducts {
 				}
 				it.remove();
 				BankEngine.credit(server, uuid, inv.payout);
+				com.cmsj.tax.TaxEngine.flow(server, "juros", inv.payout - inv.principal);
 				long profit = inv.payout - inv.principal;
 				Lang.say(player, () -> Component.literal(Lang.t("[Banco] Renda fixa venceu: ", "[Bank] Investment matured: "))
 						.withStyle(ChatFormatting.GREEN)
@@ -215,9 +216,9 @@ public final class BankProducts {
 			return fail(Lang.t("Você já tem " + settings.maxActive() + " licenças. Espere uma vencer.",
 					"You already have " + settings.maxActive() + " licenses. Wait for one to expire."));
 		}
-		if (!charge(server, data, player.getUUID(), settings.price())) {
-			return fail(Lang.t("A licença custa " + Economy.format(settings.price()) + " (conta ou bolso).",
-					"The license costs " + Economy.format(settings.price()) + " (account or pocket)."));
+		if (!charge(server, data, player.getUUID(), settings.cost())) {
+			return fail(Lang.t("A licença custa " + Economy.format(settings.cost()) + " (conta ou bolso).",
+					"The license costs " + Economy.format(settings.cost()) + " (account or pocket)."));
 		}
 		owned.merge(category.name(), settings.days() * MarketEngine.HOURS_PER_DAY, Integer::sum);
 		data.markDirty();

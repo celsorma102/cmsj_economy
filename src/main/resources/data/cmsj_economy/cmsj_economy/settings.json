@@ -27,6 +27,10 @@
     "player_buy_range": 8.0,
     "village_radius": 48,
     "caixa_radius": 8,
+    "customer_buy_chance": 0.5,
+    "max_per_customer": 32,
+    "customer_budget": 2000,
+    "max_items_per_hour": 64,
     "ranking_days": 7,
     "ranking_prizes": [
       50000,
@@ -96,8 +100,52 @@
     "price": 50000,
     "min_career_level": 8,
     "specialty_bonus": 0.15,
+    "sub_specialty_bonus": 0.1,
     "customer_bonus": 1,
     "withdraw_fee": 0.05,
-    "max_members": 10
+    "max_members": 10,
+    "sub_change_price": 10000,
+    "finance": {
+      "ipo_fee": 50000,
+      "ipo_min_revenue": 200000,
+      "total_shares": 1000,
+      "valuation_days": 7,
+      "max_float": 49,
+      "max_payout": 50,
+      "loan_limit_days": 3.0,
+      "loan_daily_rate": 0.06,
+      "loan_days": 7,
+      "max_salary": 100000,
+      "npc_investors": true,
+      "npc_trade_share": 0.03
+    }
+  },
+  "taxes": {
+    "enabled": true,
+    "target_growth": 0.03,
+    "step": 0.05,
+    "start_pressure": 0.2,
+    "sales_min": 0.0,
+    "sales_max": 0.08,
+    "company_min": 0.02,
+    "company_max": 0.06,
+    "fixed_income_min_factor": 0.5,
+    "income": {
+      "exempt": 5000,
+      "bracket2": 25000,
+      "min": 0.05,
+      "max": 0.1
+    },
+    "wealth": {
+      "enabled": true,
+      "threshold": 500000,
+      "max": 0.002
+    },
+    "indexation": {
+      "enabled": true,
+      "reference": 300000,
+      "max": 5.0,
+      "daily_step": 0.05
+    }
   }
 }
