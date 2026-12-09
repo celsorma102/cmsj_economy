@@ -88,7 +88,8 @@ public class MarketScreen extends Screen {
 		BUY(Group.MARKET), SELL(Group.MARKET), OFFERS(Group.MARKET), CONTRACTS(Group.BUSINESS),
 		CAREER(Group.BUSINESS), BANK(Group.FINANCE), STOCKS(Group.FINANCE), SHOPS(Group.BUSINESS),
 		LICENSES(Group.BUSINESS), FIXED_INCOME(Group.FINANCE), INSURANCE(Group.FINANCE), LAND_MAP(Group.LAND),
-		LAND_MINE(Group.LAND), COMPANY(Group.BUSINESS), TAXES(Group.FINANCE);
+		LAND_MINE(Group.LAND), COMPANY(Group.BUSINESS), TAXES(Group.FINANCE),
+		TRANSFER(Group.FINANCE);
 
 		final Group group;
 
@@ -401,6 +402,8 @@ public class MarketScreen extends Screen {
 			drawFirm(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else if (mode == Mode.TAXES) {
 			drawTaxes(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.TRANSFER) {
+			drawTransfer(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else {
 			drawSidebar(g, mouseX, mouseY, bodyTop);
 			drawGrid(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
@@ -495,6 +498,7 @@ public class MarketScreen extends Screen {
 				sx += modeTab(g, mx, my, sx, sy, Lang.t("Renda fixa ", "Fixed income ") + data.bank().investments().size(), Mode.FIXED_INCOME) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.t("Seguro", "Insurance") + (data.bank().insurancePlan() >= 0 ? " ✔" : ""), Mode.INSURANCE) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Ações"), Mode.STOCKS) + 2;
+				sx += modeTab(g, mx, my, sx, sy, Lang.t("Transferir", "Transfer"), Mode.TRANSFER) + 2;
 				int move = data.tax().lastMove();
 				modeTab(g, mx, my, sx, sy, Lang.t("Impostos", "Taxes") + (move > 0 ? " ▲" : move < 0 ? " ▼" : ""), Mode.TAXES);
 			}
@@ -537,8 +541,12 @@ public class MarketScreen extends Screen {
 			search.setX(left + 8 + 118);
 			search.setY(bodyTop + 1);
 			search.setWidth(STOCK_LIST_W - 120);
+		} else if (mode == Mode.TRANSFER) {
+			search.setX(left + 8 + 28);
+			search.setY(bodyTop + 2);
+			search.setWidth(TRANSFER_LIST_W - 34);
 		}
-		search.setVisible(mode.isMarket() || mode == Mode.STOCKS);
+		search.setVisible(mode.isMarket() || mode == Mode.STOCKS || mode == Mode.TRANSFER);
 		boolean inFirm = data.firm().firmId() >= 0;
 		boolean firmBoss = inFirm && com.cmsj.firm.FirmData.isBoss(data.firm().myRole());
 		amountBox.setWidth(90);
@@ -549,11 +557,15 @@ public class MarketScreen extends Screen {
 			amountBox.setX(left + 8 + FIRM_LIST_W + 12);
 			amountBox.setY(bodyTop + 20 + 51);
 			amountBox.setWidth(W - 16 - FIRM_LIST_W - 6 - 12 - 44 * 2 - 6);
+		} else if (mode == Mode.TRANSFER) {
+			amountBox.setX(left + 8 + TRANSFER_LIST_W + 6 + 6 + 44);
+			amountBox.setY(bodyTop + 33);
+			amountBox.setWidth(W - 16 - TRANSFER_LIST_W - 6 - 12 - 44);
 		} else {
 			amountBox.setX(left + 8 + 44);
 			amountBox.setY(bodyTop + 74);
 		}
-		amountBox.setVisible(mode == Mode.BANK || mode == Mode.FIXED_INCOME || (mode == Mode.COMPANY && inFirm));
+		amountBox.setVisible(mode == Mode.TRANSFER || mode == Mode.BANK || mode == Mode.FIXED_INCOME || (mode == Mode.COMPANY && inFirm));
 		if (friendBox != null) {
 			if (mode == Mode.COMPANY) {
 				friendBox.setX(left + 8 + 4);
@@ -1645,6 +1657,125 @@ public class MarketScreen extends Screen {
 		g.text(font, label, x + 5, y + 2, active ? C_TEXT : C_MUTED, false);
 		building.add(new Hotspot(x, y, w, 12, action));
 		return w;
+	}
+
+	// ---------------------------------------------------------------- transferir
+
+	private static final int TRANSFER_LIST_W = 200;
+	/** Jogador escolhido (UUID) para receber a transferência. */
+	private String transferTarget = "";
+	private boolean transferFromAccount = true;
+	private int transferScroll;
+	private long transferConfirmUntil;
+
+	private List<MarketPayloads.PlayerRow> visiblePlayers() {
+		String query = search == null ? "" : search.getValue().trim().toLowerCase(PT_BR);
+		List<MarketPayloads.PlayerRow> rows = new ArrayList<>();
+		for (MarketPayloads.PlayerRow p : data.players()) {
+			if (query.isEmpty() || p.name().toLowerCase(PT_BR).contains(query)) {
+				rows.add(p);
+			}
+		}
+		return rows;
+	}
+
+	/** Finanças › Transferir: escolher um jogador e enviar dinheiro, sem taxa. */
+	private void drawTransfer(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		int x0 = left + 8;
+		g.fill(x0, y0, x0 + TRANSFER_LIST_W, y1, C_PANEL);
+		g.text(font, Lang.t("Para", "To"), x0 + 6, y0 + 5, C_MUTED, false);
+		int listY = y0 + 19;
+		int rowH = 14;
+		int visible = (y1 - listY - 2) / rowH;
+		List<MarketPayloads.PlayerRow> rows = visiblePlayers();
+		transferScroll = Math.clamp(transferScroll, 0, Math.max(0, rows.size() - visible));
+		if (rows.isEmpty()) {
+			g.text(font, data.players().isEmpty() ? Lang.t("Nenhum outro jogador ainda.", "No other players yet.")
+					: Lang.t("Ninguém com esse nome.", "Nobody with that name."), x0 + 6, listY + 4, C_DISABLED, false);
+		}
+		for (int i = 0; i < visible && transferScroll + i < rows.size(); i++) {
+			MarketPayloads.PlayerRow p = rows.get(transferScroll + i);
+			int ry = listY + i * rowH;
+			boolean selected = p.uuid().equals(transferTarget);
+			boolean hover = mx >= x0 + 4 && mx < x0 + TRANSFER_LIST_W - 4 && my >= ry && my < ry + rowH - 1;
+			g.fill(x0 + 4, ry, x0 + TRANSFER_LIST_W - 4, ry + rowH - 1, selected ? C_PANEL_2 : hover ? C_HOVER : C_PANEL);
+			if (selected) {
+				g.fill(x0 + 4, ry, x0 + 6, ry + rowH - 1, C_GOLD);
+			}
+			g.fill(x0 + 10, ry + 5, x0 + 14, ry + 9, p.online() ? C_GREEN : C_DISABLED);
+			g.text(font, p.name(), x0 + 18, ry + 3, selected ? C_TEXT : C_MUTED, false);
+			if (!p.online()) {
+				String off = Lang.t("offline", "offline");
+				g.text(font, off, x0 + TRANSFER_LIST_W - 8 - font.width(off), ry + 3, C_DISABLED, false);
+			}
+			building.add(new Hotspot(x0 + 4, ry, TRANSFER_LIST_W - 8, rowH - 1, () -> {
+				transferTarget = p.uuid();
+				transferConfirmUntil = 0;
+			}));
+		}
+
+		// Envio.
+		int rx = x0 + TRANSFER_LIST_W + 6;
+		int rw = W - 16 - TRANSFER_LIST_W - 6;
+		int px = rx + 6;
+		int w = rw - 12;
+		g.fill(rx, y0, rx + rw, y1, C_PANEL);
+		g.text(font, Lang.t("Transferir dinheiro", "Send money"), px, y0 + 5, C_GOLD, false);
+		MarketPayloads.PlayerRow target = null;
+		for (MarketPayloads.PlayerRow p : data.players()) {
+			if (p.uuid().equals(transferTarget)) {
+				target = p;
+			}
+		}
+		labelValue(g, px, y0 + 19, w, Lang.t("Para", "To"), target == null ? Lang.t("escolha na lista", "pick from the list")
+				: target.name(), target == null ? C_DISABLED : C_TEXT);
+		g.text(font, Lang.tr("Valor $"), px, y0 + 36, C_MUTED, false);
+
+		// De onde sai.
+		int half = (w - 3) / 2;
+		boolean wallet = !transferFromAccount;
+		String walletLabel = Lang.t("Do bolso", "From wallet");
+		String accountLabel = Lang.t("Da conta", "From account");
+		subTab(g, mx, my, px, y0 + 54, walletLabel, wallet, () -> {
+			transferFromAccount = false;
+			transferConfirmUntil = 0;
+		});
+		subTab(g, mx, my, px + half + 3, y0 + 54, accountLabel, !wallet, () -> {
+			transferFromAccount = true;
+			transferConfirmUntil = 0;
+		});
+		long available = transferFromAccount ? data.bank().account() : data.balance();
+		labelValue(g, px, y0 + 70, w, Lang.t("Disponível", "Available"), Economy.format(available), C_GREEN);
+		labelValue(g, px, y0 + 80, w, Lang.t("Taxa", "Fee"), Lang.t("grátis", "free"), C_GREEN);
+
+		long typed = parseMoney(amountBox.getValue());
+		boolean confirming = System.currentTimeMillis() < transferConfirmUntil;
+		boolean can = !pending && target != null && typed > 0 && typed <= available;
+		String label = target == null ? Lang.t("Escolha quem recebe", "Pick who receives")
+				: typed <= 0 ? Lang.t("Digite o valor", "Type the amount")
+				: typed > available ? Lang.t("Saldo insuficiente", "Not enough money")
+				: confirming ? Lang.t("Clique de novo para confirmar", "Click again to confirm")
+				: Lang.t("Enviar " + Economy.format(typed) + " para " + target.name(), "Send " + Economy.format(typed) + " to " + target.name());
+		String targetId = transferTarget;
+		boolean fromAccount = transferFromAccount;
+		bigButton(g, mx, my, px, y0 + 96, w, label, can, C_GREEN, () -> {
+			if (System.currentTimeMillis() < transferConfirmUntil) {
+				transferConfirmUntil = 0;
+				pending = true;
+				ClientPlayNetworking.send(new MarketPayloads.TransferRequest(targetId, parseMoney(amountBox.getValue()), fromAccount));
+				amountBox.setValue("");
+			} else {
+				transferConfirmUntil = System.currentTimeMillis() + 3000;
+			}
+		});
+		String[] help = {
+				Lang.t("O dinheiro cai na conta corrente de quem", "The money goes to the receiver's checking"),
+				Lang.t("recebe, mesmo se a pessoa estiver offline.", "account, even if they're offline."),
+				Lang.t("Sem taxa. Funciona em qualquer lugar.", "No fee. Works anywhere."),
+				Lang.t("Confira o nome: não dá para desfazer.", "Check the name: it can't be undone.")};
+		for (int i = 0; i < help.length; i++) {
+			g.text(font, help[i], px, y0 + 122 + i * 10, i == 3 ? C_RED : C_DISABLED, false);
+		}
 	}
 
 	// ---------------------------------------------------------------- banco
@@ -3719,6 +3850,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 		if (mode == Mode.COMPANY) {
 			firmScroll -= (int) Math.signum(scrollY);
+			return true;
+		}
+		if (mode == Mode.TRANSFER) {
+			transferScroll -= (int) Math.signum(scrollY);
 			return true;
 		}
 		if (mode == Mode.STOCKS) {

@@ -19,6 +19,7 @@ public final class MarketPayloads {
 		PayloadTypeRegistry.serverboundPlay().register(RequestMarket.TYPE, RequestMarket.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Trade.TYPE, Trade.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(BankRequest.TYPE, BankRequest.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(TransferRequest.TYPE, TransferRequest.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Snapshot.TYPE, Snapshot.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(ContractHud.TYPE, ContractHud.CODEC);
 		LandPayloads.register();
@@ -167,7 +168,7 @@ public final class MarketPayloads {
 	public record Snapshot(boolean open, long balance, long totalHours, int hourTicks, int messageKind, String message,
 			List<ItemRow> items, List<EventRow> events, List<OfferRow> offers, ContractView contracts, CareerView career,
 			BankView bank, List<CompanyRow> companies, List<AuctionRow> auctions, int tab, LandPayloads.LandView land,
-			FirmPayloads.FirmView firm, TaxPayloads.TaxView tax)
+			FirmPayloads.FirmView firm, TaxPayloads.TaxView tax, List<PlayerRow> players)
 			implements CustomPacketPayload {
 		public static final Type<Snapshot> TYPE = new Type<>(CMSJ_economy.id("market_snapshot"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Snapshot> CODEC =
@@ -197,6 +198,12 @@ public final class MarketPayloads {
 			land.write(buf);
 			firm.write(buf);
 			tax.write(buf);
+			buf.writeVarInt(players.size());
+			for (PlayerRow p : players) {
+				buf.writeUtf(p.uuid(), 64);
+				buf.writeUtf(p.name(), 64);
+				buf.writeBoolean(p.online());
+			}
 		}
 
 		private static Snapshot read(RegistryFriendlyByteBuf buf) {
@@ -236,7 +243,16 @@ public final class MarketPayloads {
 			}
 			return new Snapshot(open, balance, hours, hourTicks, kind, message, items, events, offers, contracts, career,
 					bank, companies, auctions, buf.readVarInt(), LandPayloads.LandView.read(buf),
-					FirmPayloads.FirmView.read(buf), TaxPayloads.TaxView.read(buf));
+					FirmPayloads.FirmView.read(buf), TaxPayloads.TaxView.read(buf), readPlayers(buf));
+		}
+
+		private static List<PlayerRow> readPlayers(RegistryFriendlyByteBuf buf) {
+			int n = Math.min(buf.readVarInt(), 2000);
+			List<PlayerRow> players = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				players.add(new PlayerRow(buf.readUtf(64), buf.readUtf(64), buf.readBoolean()));
+			}
+			return players;
 		}
 
 		@Override
@@ -323,6 +339,32 @@ public final class MarketPayloads {
 	}
 
 	/** Cliente pede uma operação no banco ou na bolsa. {@code amount}: centavos ou ações; {@code id}: empréstimo ou empresa. */
+	/** Jogador que pode receber uma transferência. */
+	public record PlayerRow(String uuid, String name, boolean online) {
+	}
+
+	/** Transferir dinheiro para outro jogador (do bolso ou da conta). */
+	public record TransferRequest(String target, long amount, boolean fromAccount) implements CustomPacketPayload {
+		public static final Type<TransferRequest> TYPE = new Type<>(CMSJ_economy.id("transfer_request"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, TransferRequest> CODEC =
+				CustomPacketPayload.codec(TransferRequest::write, TransferRequest::read);
+
+		private void write(RegistryFriendlyByteBuf buf) {
+			buf.writeUtf(target, 64);
+			buf.writeVarLong(amount);
+			buf.writeBoolean(fromAccount);
+		}
+
+		private static TransferRequest read(RegistryFriendlyByteBuf buf) {
+			return new TransferRequest(buf.readUtf(64), buf.readVarLong(), buf.readBoolean());
+		}
+
+		@Override
+		public Type<TransferRequest> type() {
+			return TYPE;
+		}
+	}
+
 	public record BankRequest(BankAction action, long amount, int id) implements CustomPacketPayload {
 		public static final Type<BankRequest> TYPE = new Type<>(CMSJ_economy.id("bank_request"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, BankRequest> CODEC =

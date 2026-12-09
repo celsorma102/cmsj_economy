@@ -213,6 +213,14 @@ bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
 - **Fechar.** O CEO fecha a empresa com dois cliques. O empréstimo é quitado e as ações do público são
   recompradas pelo caixa; o resto vai para a conta do dono e tudo é desvinculado.
 
+## Transferências
+
+Em **Finanças › Transferir**, escolha um jogador na lista (online primeiro; dá para buscar pelo nome), digite o
+valor e escolha se sai do bolso ou da conta. O botão pede um segundo clique para confirmar. O dinheiro cai na
+conta corrente de quem recebe, mesmo offline, e a pessoa é avisada se estiver online. Não tem taxa e funciona
+em qualquer lugar. O máximo é $1.000.000 por transferência, e toda transferência fica registrada no log do
+servidor.
+
 ## Impostos e Banco Central
 
 Para a economia não inflar, o dinheiro que os NPCs pagam é tributado, e o imposto sai do jogo. Tudo aparece em

@@ -99,6 +99,11 @@ public final class MarketNetworking {
 			};
 			send(player, false, result.success() ? 1 : 2, result.message());
 		}));
+		ServerPlayNetworking.registerGlobalReceiver(MarketPayloads.TransferRequest.TYPE, (payload, context) -> Lang.run(context.player(), () -> {
+			ServerPlayer player = context.player();
+			BankEngine.Result result = com.cmsj.bank.TransferEngine.send(player, payload.target(), payload.amount(), payload.fromAccount());
+			send(player, false, result.success() ? 1 : 2, result.message());
+		}));
 	}
 
 	/** Resposta a um pedido da tela: snapshot novo com a mensagem de sucesso ou erro. */
@@ -211,7 +216,7 @@ public final class MarketNetworking {
 				Economy.getBalance(server, player.getUUID()), data.totalHours, data.hourTicks,
 				messageKind, message, items, events, offers, contractView, careerView, bankView(server, player),
 				companies(server, player), auctions(server, player), tab, LandPayloads.view(player), FirmPayloads.view(player),
-				TaxPayloads.view(player)));
+				TaxPayloads.view(player), com.cmsj.bank.TransferEngine.players(server, player.getUUID())));
 		checkAdvancements(server, player, profile.level(), contracts);
 	}
 
