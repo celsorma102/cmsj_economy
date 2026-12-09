@@ -91,5 +91,13 @@
       "minecraft:overworld",
       "minecraft:the_nether"
     ]
+  },
+  "companies": {
+    "price": 50000,
+    "min_career_level": 8,
+    "specialty_bonus": 0.15,
+    "customer_bonus": 1,
+    "withdraw_fee": 0.05,
+    "max_members": 10
   }
 }

@@ -72,6 +72,7 @@ public class CMSJ_economy implements ModInitializer {
 		MarketEngine.HOURLY_LISTENERS.add(BankEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(AuctionEngine::hourly);
 		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.land.LandEngine::hourly);
+		MarketEngine.HOURLY_LISTENERS.add(com.cmsj.firm.FirmEngine::hourly);
 
 		// Morrer com dinheiro no bolso: perde 90%.
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {

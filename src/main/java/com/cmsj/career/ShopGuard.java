@@ -146,12 +146,21 @@ public final class ShopGuard {
 	 * todo mundo é operador, e as lojas dos outros virariam "suas").
 	 */
 	public static boolean canManage(ServerPlayer player, Found found) {
-		return found.owner().equals(player.getUUID()) || (isOperator(player) && player.isShiftKeyDown());
+		return found.owner().equals(player.getUUID()) || firmRole(player, found) >= 0
+				|| (isOperator(player) && player.isShiftKeyDown());
 	}
 
-	/** Comandos vindos do painel já aberto: o dono ou um operador (que só abriu agachado). */
+	/** Comandos vindos do painel já aberto: o dono, um gerente da empresa da loja ou um operador. */
 	public static boolean canCommand(ServerPlayer player, Found found) {
-		return found.owner().equals(player.getUUID()) || isOperator(player);
+		int role = firmRole(player, found);
+		return found.owner().equals(player.getUUID()) || (role >= 0 && role <= com.cmsj.firm.FirmData.MANAGER)
+				|| isOperator(player);
+	}
+
+	/** Cargo do jogador na empresa da loja (-1 se a loja não é de empresa ou ele não é membro). */
+	private static int firmRole(ServerPlayer player, Found found) {
+		var firm = com.cmsj.firm.FirmEngine.firmOfShop(player.level().getServer(), found.owner(), found.shop());
+		return firm == null ? -1 : firm.roleOf(player.getUUID());
 	}
 
 	public static boolean isOperator(ServerPlayer player) {
@@ -250,7 +259,7 @@ public final class ShopGuard {
 		if (!level.areEntitiesLoaded(ChunkPos.pack(shop.pos))) {
 			return;
 		}
-		Component text = labelText(shop, container);
+		Component text = labelText(level.getServer(), shop, container);
 		Entity existing = shop.label == null ? null : level.getEntity(shop.label);
 		if (existing instanceof Display.TextDisplay display && !existing.isRemoved()) {
 			Vec3 at = labelPos(level, shop.pos);
@@ -297,9 +306,11 @@ public final class ShopGuard {
 		return new Vec3(x, pos.getY() + LABEL_HEIGHT, z);
 	}
 
-	private static Component labelText(CareerData.Shop shop, Container container) {
+	private static Component labelText(net.minecraft.server.MinecraftServer server, CareerData.Shop shop, Container container) {
+		var firm = com.cmsj.firm.FirmEngine.get(server, shop.company);
+		String title = firm != null ? firm.name : Lang.t("Loja de " + shop.ownerName, shop.ownerName + "'s Shop");
 		MutableComponent text = Component.literal("$ ").withStyle(ChatFormatting.GREEN)
-				.append(Component.literal(Lang.t("Loja de " + shop.ownerName, shop.ownerName + "'s Shop"))
+				.append(Component.literal(title)
 						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
 				.append("\n");
 		// Os três itens à venda com mais estoque.

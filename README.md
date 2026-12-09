@@ -18,6 +18,7 @@ cada jogador.
 - [Banco, empréstimos e ações](#banco-empréstimos-e-ações)
 - [Lojas de baú](#lojas-de-baú)
 - [Terrenos](#terrenos)
+- [Empresas](#empresas)
 - [Jornal diário](#jornal-diário)
 - [Multiplayer](#multiplayer)
 - [Comandos](#comandos)
@@ -147,6 +148,26 @@ Cada terreno é o chunk inteiro, do fundo do mundo até o céu. Tudo é feito pe
 - **Borda.** Ligando o botão **Bordas** da aba Mapa (vem desligado), uma cerca de partículas marca a divisa
   dos terrenos a até 14 blocos de você: verde no seu, azul no de amigo, vermelho no de outro.
 - Ao entrar no terreno de alguém, a barra de ação mostra de quem é.
+
+## Empresas
+
+Em **Negócios › Empresa**, quem chegou ao nível 8 da carreira abre uma empresa por $500 (conta e, se faltar,
+bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
+
+- **Especialidade.** Ao abrir, escolha o tipo de produto (Minérios, Comida, Ferramentas...). As lojas da
+  empresa vendem esses produtos 15% mais caro aos clientes NPC, e os clientes procuram esses itens 2x mais.
+  Toda loja da empresa ainda recebe +1 cliente por hora.
+- **Caixa.** Lojas vinculadas pagam no caixa da empresa (clientes NPC e compras de jogadores). Qualquer membro
+  faz aporte; só o dono saca, para a conta dele, com taxa de 5%.
+- **Lojas e terrenos.** Cada membro vincula as próprias lojas e terrenos na lista da aba. Lojas vinculadas
+  podem ser abertas e repostas por todos os membros; gerentes também mudam as margens. Em terrenos
+  vinculados, todos os membros constroem. O mapa mostra os terrenos da empresa em dourado, com o nome dela.
+- **IPTU da empresa.** Terrenos vinculados pagam o IPTU normal, tirado do caixa a cada 24 h com algum membro
+  online. Sem dinheiro, vira dívida; depois de 3 cobranças sem pagar, o terreno mais novo volta a ser só do
+  dono (ninguém perde o terreno).
+- **Membros.** Dono e gerentes convidam jogadores online (até 10 contando convites); o convidado aceita na
+  mesma aba. O dono promove funcionários a gerente. Quem sai ou é removido leva as lojas e terrenos de volta.
+- **Fechar.** O dono fecha a empresa com dois cliques; o caixa vai para a conta dele e tudo é desvinculado.
 
 ## Jornal diário
 

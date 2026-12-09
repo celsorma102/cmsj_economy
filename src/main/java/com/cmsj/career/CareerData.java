@@ -97,7 +97,8 @@ public class CareerData extends SavedData {
 				UUIDUtil.STRING_CODEC.optionalFieldOf("label").forGetter(s -> java.util.Optional.ofNullable(s.label)),
 				Codec.LONG.listOf().optionalFieldOf("history", List.of()).forGetter(s -> s.history),
 				Codec.STRING.optionalFieldOf("owner_name", "").forGetter(s -> s.ownerName),
-				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("item_margins", Map.of()).forGetter(s -> s.itemMargins)
+				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("item_margins", Map.of()).forGetter(s -> s.itemMargins),
+				Codec.INT.optionalFieldOf("company", -1).forGetter(s -> s.company)
 		).apply(i, Shop::new));
 
 		public final int id;
@@ -121,6 +122,8 @@ public class CareerData extends SavedData {
 		public String ownerName;
 		/** Margem própria de alguns itens (índice em {@link CareerLevels#SHOP_MARGINS}); o resto usa {@code margin}. */
 		public final Map<String, Integer> itemMargins = new HashMap<>();
+		/** Empresa (de jogador) a que a loja pertence, ou -1: a renda vai para o caixa dela. */
+		public int company = -1;
 
 		/** Índice da margem que vale para esse item. */
 		public int marginIndexFor(String itemId) {
@@ -144,8 +147,10 @@ public class CareerData extends SavedData {
 
 		private Shop(int id, String dimension, BlockPos pos, int margin, long soldTotal, long revenueTotal,
 				long lastRevenue, int lastSold, int status, int loyalty, boolean sellToPlayers,
-				java.util.Optional<java.util.UUID> label, List<Long> history, String ownerName, Map<String, Integer> itemMargins) {
+				java.util.Optional<java.util.UUID> label, List<Long> history, String ownerName, Map<String, Integer> itemMargins,
+				int company) {
 			this(id, dimension, pos, margin, soldTotal, revenueTotal, lastRevenue, lastSold, status);
+			this.company = company;
 			this.itemMargins.putAll(itemMargins);
 			this.loyalty = loyalty;
 			this.sellToPlayers = sellToPlayers;

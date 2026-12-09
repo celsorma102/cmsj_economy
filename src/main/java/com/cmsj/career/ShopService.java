@@ -117,6 +117,9 @@ public final class ShopService {
 				}
 			}
 			case ShopPayloads.OP_CLOSE -> {
+				if (!found.owner().equals(player.getUUID()) && !ShopGuard.isOperator(player)) {
+					return; // funcionário ou gerente da empresa não fecha a loja de outro
+				}
 				found.profile().shops.remove(shop);
 				ShopGuard.removeLabel(level, shop);
 				CareerEngine.data(level.getServer()).markDirty();
@@ -285,7 +288,12 @@ public final class ShopService {
 			}
 		}
 
-		BankEngine.credit(level.getServer(), found.owner(), cost);
+		com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(level.getServer(), found.owner(), shop);
+		if (firm != null) {
+			com.cmsj.firm.FirmEngine.credit(level.getServer(), firm, cost);
+		} else {
+			BankEngine.credit(level.getServer(), found.owner(), cost);
+		}
 		shop.soldTotal += amount;
 		shop.revenueTotal += cost;
 		shop.pendingRevenue += cost;

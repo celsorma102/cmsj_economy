@@ -62,9 +62,22 @@ public final class LandEngine {
 		return EconomySettings.land().dimensions().contains(dimension(level));
 	}
 
-	/** O jogador é dono, amigo do dono ou operador agachado. */
+	/** Empresa a que o terreno está vinculado (só vale se o dono ainda for membro dela), ou null. */
+	public static com.cmsj.firm.FirmData.Firm firmOf(MinecraftServer server, LandData.Plot plot) {
+		if (plot == null || plot.company < 0) {
+			return null;
+		}
+		var firm = com.cmsj.firm.FirmEngine.get(server, plot.company);
+		return firm != null && firm.members.containsKey(plot.owner) ? firm : null;
+	}
+
+	/** O jogador é dono, amigo do dono, membro da empresa do terreno ou operador agachado. */
 	public static boolean canUse(ServerPlayer player, LandData.Plot plot) {
 		if (plot == null || plot.owner.equals(player.getUUID())) {
+			return true;
+		}
+		var firm = firmOf(player.level().getServer(), plot);
+		if (firm != null && firm.members.containsKey(player.getUUID())) {
 			return true;
 		}
 		LandData.Owner owner = data(player.level().getServer()).ownerOrNull(plot.owner);
@@ -356,6 +369,7 @@ public final class LandEngine {
 		var settings = EconomySettings.land();
 		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 			List<LandData.Plot> plots = data.plotsOf(player.getUUID());
+			plots.removeIf(p -> firmOf(server, p) != null); // o IPTU dos terrenos de empresa sai do caixa dela
 			if (plots.isEmpty()) {
 				continue;
 			}

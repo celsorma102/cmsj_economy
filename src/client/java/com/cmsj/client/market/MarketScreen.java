@@ -7,6 +7,7 @@ import com.cmsj.economy.Economy;
 import com.cmsj.market.MarketCategory;
 import com.cmsj.market.MarketEngine;
 import com.cmsj.market.MarketMath;
+import com.cmsj.network.FirmPayloads;
 import com.cmsj.network.LandPayloads;
 import com.cmsj.network.MarketPayloads;
 import com.cmsj.network.MarketPayloads.ItemRow;
@@ -87,7 +88,7 @@ public class MarketScreen extends Screen {
 		BUY(Group.MARKET), SELL(Group.MARKET), OFFERS(Group.MARKET), CONTRACTS(Group.BUSINESS),
 		CAREER(Group.BUSINESS), BANK(Group.FINANCE), STOCKS(Group.FINANCE), SHOPS(Group.BUSINESS),
 		LICENSES(Group.BUSINESS), FIXED_INCOME(Group.FINANCE), INSURANCE(Group.FINANCE), LAND_MAP(Group.LAND),
-		LAND_MINE(Group.LAND);
+		LAND_MINE(Group.LAND), COMPANY(Group.BUSINESS);
 
 		final Group group;
 
@@ -332,6 +333,13 @@ public class MarketScreen extends Screen {
 		friendBox.setMaxLength(16);
 		friendBox.setValue(previousFriend);
 		addRenderableWidget(friendBox);
+
+		String previousFirm = firmNameBox == null ? "" : firmNameBox.getValue();
+		firmNameBox = new EditBox(font, left, top, 150, 14, Component.literal(Lang.t("Nome da empresa", "Company name")));
+		firmNameBox.setHint(Component.literal(Lang.t("nome da empresa", "company name")));
+		firmNameBox.setMaxLength(com.cmsj.firm.FirmEngine.NAME_MAX);
+		firmNameBox.setValue(previousFirm);
+		addRenderableWidget(firmNameBox);
 		placeWidgets();
 	}
 
@@ -389,6 +397,8 @@ public class MarketScreen extends Screen {
 			drawLandMap(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else if (mode == Mode.LAND_MINE) {
 			drawMyLand(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
+		} else if (mode == Mode.COMPANY) {
+			drawFirm(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
 		} else {
 			drawSidebar(g, mouseX, mouseY, bodyTop);
 			drawGrid(g, mouseX, mouseY, bodyTop, bodyBottom, tooltips);
@@ -473,7 +483,10 @@ public class MarketScreen extends Screen {
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Carreira ") + data.career().level(), Mode.CAREER) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Lojas ") + data.career().shops().size() + "/"
 						+ CareerLevels.maxShops(data.career().level()), Mode.SHOPS) + 2;
-				modeTab(g, mx, my, sx, sy, Lang.t("Licenças ", "Licenses ") + data.bank().licenses().size() + "/" + lic.maxActive(), Mode.LICENSES);
+				sx += modeTab(g, mx, my, sx, sy, Lang.t("Licenças ", "Licenses ") + data.bank().licenses().size() + "/" + lic.maxActive(), Mode.LICENSES) + 2;
+				var firm = data.firm();
+				boolean alert = firm.landOwed() > 0 || !firm.receivedInvites().isEmpty();
+				modeTab(g, mx, my, sx, sy, Lang.t("Empresa", "Company") + (alert ? " !" : ""), Mode.COMPANY);
 			}
 			case FINANCE -> {
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Banco"), Mode.BANK) + 2;
@@ -522,19 +535,37 @@ public class MarketScreen extends Screen {
 			search.setWidth(STOCK_LIST_W - 120);
 		}
 		search.setVisible(mode.isMarket() || mode == Mode.STOCKS);
+		boolean inFirm = data.firm().firmId() >= 0;
+		boolean firmBoss = inFirm && data.firm().myRole() <= com.cmsj.firm.FirmData.MANAGER;
+		amountBox.setWidth(90);
 		if (mode == Mode.FIXED_INCOME) {
 			amountBox.setX(left + 8 + 50);
 			amountBox.setY(bodyTop + 4);
+		} else if (mode == Mode.COMPANY) {
+			amountBox.setX(left + 8 + FIRM_LIST_W + 12);
+			amountBox.setY(bodyTop + 20 + 51);
+			amountBox.setWidth(W - 16 - FIRM_LIST_W - 6 - 12 - 44 * 2 - 6);
 		} else {
 			amountBox.setX(left + 8 + 44);
 			amountBox.setY(bodyTop + 74);
 		}
-		amountBox.setVisible(mode == Mode.BANK || mode == Mode.FIXED_INCOME);
+		amountBox.setVisible(mode == Mode.BANK || mode == Mode.FIXED_INCOME || (mode == Mode.COMPANY && inFirm));
 		if (friendBox != null) {
-			friendBox.setX(left + 8 + LAND_LIST_W + 12);
-			friendBox.setY(bodyTop + 98);
-			friendBox.setWidth(W - 16 - LAND_LIST_W - 6 - 12 - 62);
-			friendBox.setVisible(mode == Mode.LAND_MINE);
+			if (mode == Mode.COMPANY) {
+				friendBox.setX(left + 8 + 4);
+				friendBox.setY(top + H - 26 - 17);
+				friendBox.setWidth(FIRM_LIST_W - 8 - 62);
+			} else {
+				friendBox.setX(left + 8 + LAND_LIST_W + 12);
+				friendBox.setY(bodyTop + 98);
+				friendBox.setWidth(W - 16 - LAND_LIST_W - 6 - 12 - 62);
+			}
+			friendBox.setVisible(mode == Mode.LAND_MINE || (mode == Mode.COMPANY && firmBoss && firmTab == FIRM_TAB_MEMBERS));
+		}
+		if (firmNameBox != null) {
+			firmNameBox.setX(left + 8 + 40);
+			firmNameBox.setY(bodyTop + 18);
+			firmNameBox.setVisible(mode == Mode.COMPANY && !inFirm);
 		}
 	}
 
@@ -1888,6 +1919,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	private static final int C_LAND_OTHER = 0xFF8A3B36;
 	private static final int C_LAND_BLOCKED = 0xFF5B3F86;
 	private static final int C_LAND_UNKNOWN = 0xFF12161C;
+	private static final int C_LAND_FIRM = 0xFF9A7A1E;
 	private static final int LAND_LIST_W = 236;
 	private EditBox friendBox;
 	/** Chunk escolhido no mapa (coordenadas de chunk do mundo); null = o do jogador. */
@@ -1901,6 +1933,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			case LandPayloads.OTHER -> C_LAND_OTHER;
 			case LandPayloads.BLOCKED -> C_LAND_BLOCKED;
 			case LandPayloads.UNKNOWN -> C_LAND_UNKNOWN;
+			case LandPayloads.FIRM -> C_LAND_FIRM;
 			default -> C_LAND_FREE;
 		};
 	}
@@ -1912,6 +1945,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			case LandPayloads.OTHER -> Lang.t("Terreno de outro jogador", "Another player's plot");
 			case LandPayloads.BLOCKED -> Lang.t("Área protegida", "Protected area");
 			case LandPayloads.UNKNOWN -> Lang.t("Não carregado", "Not loaded");
+			case LandPayloads.FIRM -> Lang.t("Terreno da sua empresa", "Your company's plot");
 			default -> Lang.t("Livre", "For sale");
 		};
 	}
@@ -2010,7 +2044,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 					: money < land.nextPrice() ? Lang.t("Falta dinheiro (conta + bolso).", "Not enough money (account + pocket).")
 					: Lang.t("Sai da conta e, se faltar, do bolso.", "From your account, then your pocket.");
 			com.cmsj.client.ScrollText.draw(g, font, why, rw, rx, by + 46, can ? C_MUTED : C_RED, false);
-		} else if (type == LandPayloads.MINE) {
+		} else if (type == LandPayloads.MINE || (type == LandPayloads.FIRM && ownsPlot(land, sx, sz))) {
 			long back = 0;
 			for (LandPayloads.PlotRow p : land.plots()) {
 				if (p.x() == sx && p.z() == sz && p.dimension().equals(land.dimension())) {
@@ -2032,8 +2066,9 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			g.text(font, Lang.t("Chunk ainda não carregado.", "Chunk not loaded yet."), rx, by, C_MUTED, false);
 			g.text(font, Lang.t("Chegue mais perto para ver.", "Get closer to see it."), rx, by + 11, C_MUTED, false);
 		} else {
-			g.text(font, type == LandPayloads.FRIEND ? Lang.t("Você pode construir aqui.", "You can build here.")
-					: Lang.t("Só o dono e os amigos dele", "Only the owner and their"), rx, by, type == LandPayloads.FRIEND ? C_GREEN : C_MUTED, false);
+			boolean canBuild = type == LandPayloads.FRIEND || type == LandPayloads.FIRM;
+			g.text(font, canBuild ? Lang.t("Você pode construir aqui.", "You can build here.")
+					: Lang.t("Só o dono e os amigos dele", "Only the owner and their"), rx, by, canBuild ? C_GREEN : C_MUTED, false);
 			if (type == LandPayloads.OTHER) {
 				g.text(font, Lang.t("constroem aqui.", "friends build here."), rx, by + 11, C_MUTED, false);
 			}
@@ -2047,9 +2082,15 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		// Legenda.
 		int ly = y1 - 34;
 		int lx = rx;
-		int[] types = {LandPayloads.FREE, LandPayloads.MINE, LandPayloads.FRIEND, LandPayloads.OTHER, LandPayloads.BLOCKED};
-		String[] names = {Lang.t("Livre", "Free"), Lang.t("Seu", "Yours"), Lang.t("Amigo", "Friend"), Lang.t("Outro", "Other"),
-				Lang.t("Vila etc.", "Village etc.")};
+		boolean inFirm = data.firm().firmId() >= 0;
+		int[] types = inFirm
+				? new int[]{LandPayloads.FREE, LandPayloads.MINE, LandPayloads.FIRM, LandPayloads.FRIEND, LandPayloads.OTHER, LandPayloads.BLOCKED}
+				: new int[]{LandPayloads.FREE, LandPayloads.MINE, LandPayloads.FRIEND, LandPayloads.OTHER, LandPayloads.BLOCKED};
+		String[] names = inFirm
+				? new String[]{Lang.t("Livre", "Free"), Lang.t("Seu", "Yours"), Lang.t("Empresa", "Company"), Lang.t("Amigo", "Friend"),
+						Lang.t("Outro", "Other"), Lang.t("Vila etc.", "Village etc.")}
+				: new String[]{Lang.t("Livre", "Free"), Lang.t("Seu", "Yours"), Lang.t("Amigo", "Friend"), Lang.t("Outro", "Other"),
+						Lang.t("Vila etc.", "Village etc.")};
 		for (int i = 0; i < types.length; i++) {
 			int w = font.width(names[i]) + 14;
 			if (lx + w > rx + rw) {
@@ -2172,10 +2213,382 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 	}
 
+	private static boolean ownsPlot(LandPayloads.LandView land, int x, int z) {
+		for (LandPayloads.PlotRow p : land.plots()) {
+			if (p.x() == x && p.z() == z && p.dimension().equals(land.dimension())) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void addFriend() {
 		String name = friendBox.getValue().trim();
 		if (!pending && !name.isEmpty()) {
 			landRequest(LandPayloads.Action.TRUST, 0, 0, name);
+			friendBox.setValue("");
+		}
+	}
+
+	// ---------------------------------------------------------------- empresa
+
+	private static final int FIRM_LIST_W = 236;
+	private static final int FIRM_TAB_SHOPS = 0;
+	private static final int FIRM_TAB_PLOTS = 1;
+	private static final int FIRM_TAB_MEMBERS = 2;
+	private EditBox firmNameBox;
+	private int firmCategory = -1;
+	private int firmTab = FIRM_TAB_SHOPS;
+	private int firmScroll;
+	/** Até quando o botão de fechar/sair espera a confirmação (segundo clique). */
+	private long firmConfirmUntil;
+
+	private void firmRequest(FirmPayloads.Action action, long amount, int value, int x, int z, String text) {
+		pending = true;
+		ClientPlayNetworking.send(new FirmPayloads.Request(action, amount, value, x, z, text));
+	}
+
+	private static String firmRole(int role) {
+		return switch (role) {
+			case com.cmsj.firm.FirmData.OWNER -> Lang.t("Dono", "Owner");
+			case com.cmsj.firm.FirmData.MANAGER -> Lang.t("Gerente", "Manager");
+			default -> Lang.t("Funcionário", "Employee");
+		};
+	}
+
+	private static int firmRoleColor(int role) {
+		return role == com.cmsj.firm.FirmData.OWNER ? C_GOLD : role == com.cmsj.firm.FirmData.MANAGER ? C_BLUE : C_MUTED;
+	}
+
+	private static MarketCategory firmSpecialty(String name) {
+		try {
+			return MarketCategory.valueOf(name);
+		} catch (IllegalArgumentException e) {
+			return MarketCategory.MISC;
+		}
+	}
+
+	private String firmBonusText() {
+		var s = com.cmsj.data.EconomySettings.firms();
+		String extra = s.customerBonus() > 0
+				? Lang.t(" e +" + s.customerBonus() + " cliente/h em todas as lojas", " and +" + s.customerBonus() + " customer/h in every shop")
+				: "";
+		return Lang.t("Lojas da empresa vendem +" + rate(s.specialtyBonus()) + " nesses produtos, que saem 2x mais" + extra + ".",
+				"Company shops earn +" + rate(s.specialtyBonus()) + " on these products, which sell 2x as often" + extra + ".");
+	}
+
+	private void drawFirm(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		placeWidgets();
+		if (data.firm().firmId() < 0) {
+			drawFirmCreate(g, mx, my, y0, y1, tooltips);
+		} else {
+			drawFirmDashboard(g, mx, my, y0, y1, tooltips);
+		}
+	}
+
+	/** Sem empresa: formulário de abrir e os convites recebidos. */
+	private void drawFirmCreate(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		var settings = com.cmsj.data.EconomySettings.firms();
+		FirmPayloads.FirmView firm = data.firm();
+		int x0 = left + 8;
+		int lw = 262;
+		g.fill(x0, y0, x0 + lw, y1, C_PANEL);
+		g.text(font, Lang.t("Abrir uma empresa", "Open a company"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Nome", "Name"), x0 + 6, y0 + 22, C_MUTED, false);
+		g.text(font, Lang.t("Tipo de produto (especialidade)", "Product type (specialty)"), x0 + 6, y0 + 40, C_MUTED, false);
+		MarketCategory[] categories = MarketCategory.values();
+		int chipW = (lw - 12 - 6) / 3;
+		for (int i = 0; i < categories.length; i++) {
+			MarketCategory category = categories[i];
+			int cx = x0 + 6 + (i % 3) * (chipW + 3);
+			int cy = y0 + 52 + (i / 3) * 16;
+			boolean selected = firmCategory == i;
+			boolean hover = mx >= cx && mx < cx + chipW && my >= cy && my < cy + 14;
+			g.fill(cx, cy, cx + chipW, cy + 14, selected ? shade(C_GOLD, 0.45) : hover ? C_HOVER : C_PANEL_2);
+			if (selected) {
+				g.fill(cx, cy + 13, cx + chipW, cy + 14, C_GOLD);
+			}
+			g.item(new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(category.icon))), cx + 1, cy - 1);
+			com.cmsj.client.ScrollText.draw(g, font, category.label(), chipW - 20, cx + 18, cy + 3, selected ? C_TEXT : C_MUTED, false);
+			int index = i;
+			building.add(new Hotspot(cx, cy, chipW, 14, () -> firmCategory = index));
+		}
+		int ty = y0 + 52 + 3 * 16 + 2;
+		com.cmsj.client.ScrollText.draw(g, font, firmBonusText(), lw - 12, x0 + 6, ty, C_GREEN, false);
+
+		long money = data.bank().account() + data.balance();
+		int level = data.career().level();
+		boolean levelOk = level >= settings.minCareerLevel();
+		boolean moneyOk = money >= settings.price();
+		labelValue(g, x0 + 6, ty + 16, lw - 12, Lang.t("Custo", "Cost"), Economy.format(settings.price()), moneyOk ? C_GOLD : C_RED);
+		labelValue(g, x0 + 6, ty + 27, lw - 12, Lang.t("Nível de carreira", "Career level"),
+				settings.minCareerLevel() + Lang.t(" (você: ", " (you: ") + level + ")", levelOk ? C_GREEN : C_RED);
+		String name = firmNameBox == null ? "" : firmNameBox.getValue().trim();
+		boolean nameOk = com.cmsj.firm.FirmEngine.cleanName(name) != null;
+		boolean can = !pending && levelOk && moneyOk && nameOk && firmCategory >= 0;
+		bigButton(g, mx, my, x0 + 6, ty + 42, lw - 12, Lang.t("Abrir empresa", "Open company"), can, C_GREEN,
+				() -> firmRequest(FirmPayloads.Action.CREATE, 0, firmCategory, 0, 0, firmNameBox.getValue()));
+		String why = !levelOk ? Lang.t("Libera no nível " + settings.minCareerLevel() + " da carreira.",
+				"Unlocks at career level " + settings.minCareerLevel() + ".")
+				: !moneyOk ? Lang.t("Falta dinheiro (conta + bolso).", "Not enough money (account + pocket).")
+				: !nameOk ? Lang.t("Nome: " + com.cmsj.firm.FirmEngine.NAME_MIN + " a " + com.cmsj.firm.FirmEngine.NAME_MAX
+						+ " letras ou números.", "Name: " + com.cmsj.firm.FirmEngine.NAME_MIN + " to "
+						+ com.cmsj.firm.FirmEngine.NAME_MAX + " letters or digits.")
+				: firmCategory < 0 ? Lang.t("Escolha o tipo de produto.", "Pick the product type.")
+				: Lang.t("Sai da conta e, se faltar, do bolso.", "From your account, then your pocket.");
+		com.cmsj.client.ScrollText.draw(g, font, why, lw - 12, x0 + 6, ty + 62, can ? C_MUTED : C_RED, false);
+
+		// Convites e o que a empresa faz.
+		int rx = x0 + lw + 6;
+		int rw = W - 16 - lw - 6;
+		g.fill(rx, y0, rx + rw, y1, C_PANEL);
+		g.text(font, Lang.t("Convites ", "Invites ") + firm.receivedInvites().size(), rx + 6, y0 + 5, C_GOLD, false);
+		int iy = y0 + 18;
+		for (int i = 0; i < firm.receivedInvites().size() && i < 4; i++) {
+			FirmPayloads.InviteRow invite = firm.receivedInvites().get(i);
+			int firmId = Integer.parseInt(invite.id());
+			g.fill(rx + 4, iy, rx + rw - 4, iy + 26, C_PANEL_2);
+			com.cmsj.client.ScrollText.draw(g, font, invite.name(), rw - 16, rx + 8, iy + 3, C_TEXT, false);
+			miniButton(g, mx, my, rx + 8, iy + 13, 56, Lang.t("Aceitar", "Accept"), !pending, C_GREEN,
+					() -> firmRequest(FirmPayloads.Action.ACCEPT, 0, firmId, 0, 0, ""));
+			miniButton(g, mx, my, rx + 68, iy + 13, 56, Lang.t("Recusar", "Decline"), !pending, C_RED,
+					() -> firmRequest(FirmPayloads.Action.DECLINE, 0, firmId, 0, 0, ""));
+			iy += 29;
+		}
+		if (firm.receivedInvites().isEmpty()) {
+			g.text(font, Lang.t("Nenhum convite.", "No invites."), rx + 6, iy, C_DISABLED, false);
+			iy += 16;
+		}
+		g.fill(rx + 4, iy, rx + rw - 4, iy + 1, C_BORDER);
+		String[] perks = {
+				Lang.t("• Caixa próprio da empresa", "• The company's own cash"),
+				Lang.t("• Lojas pagam no caixa", "• Shops pay into the cash"),
+				Lang.t("• Terrenos para a equipe", "• Plots the team builds on"),
+				Lang.t("• Sócios: dono, gerente", "• Members: owner, manager"),
+				Lang.t("  e funcionário", "  and employee"),
+				Lang.t("• Bônus no seu produto", "• Bonus on your product")};
+		for (int i = 0; i < perks.length && iy + 6 + i * 11 < y1 - 8; i++) {
+			g.text(font, perks[i], rx + 6, iy + 6 + i * 11, C_MUTED, false);
+		}
+	}
+
+	/** Com empresa: listas de lojas, terrenos e membros, caixa e IPTU. */
+	private void drawFirmDashboard(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
+		var settings = com.cmsj.data.EconomySettings.firms();
+		var landSettings = com.cmsj.data.EconomySettings.land();
+		FirmPayloads.FirmView firm = data.firm();
+		boolean owner = firm.myRole() == com.cmsj.firm.FirmData.OWNER;
+		boolean boss = firm.myRole() >= 0 && firm.myRole() <= com.cmsj.firm.FirmData.MANAGER;
+		int x0 = left + 8;
+		MarketCategory specialty = firmSpecialty(firm.specialty());
+
+		// Cabeçalho.
+		g.fill(x0, y0, x0 + W - 16, y0 + 16, C_PANEL);
+		g.text(font, firm.name(), x0 + 6, y0 + 4, C_GOLD, false);
+		int hx = x0 + 10 + font.width(firm.name());
+		g.text(font, firm.ticker(), hx, y0 + 4, C_DISABLED, false);
+		hx += font.width(firm.ticker()) + 8;
+		g.text(font, firmRole(firm.myRole()), hx, y0 + 4, firmRoleColor(firm.myRole()), false);
+		String spec = Lang.t("Especialidade: ", "Specialty: ") + specialty.label() + " +" + rate(settings.specialtyBonus());
+		int sx = x0 + W - 16 - 6 - font.width(spec) - 18;
+		g.item(new ItemStack(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(specialty.icon))), sx, y0);
+		g.text(font, spec, sx + 18, y0 + 4, C_GREEN, false);
+		if (mx >= sx && mx < x0 + W - 16 && my >= y0 && my < y0 + 16) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Especialidade: ", "Specialty: ") + specialty.label()).withColor(C_GOLD),
+					Component.literal(firmBonusText()).withColor(C_MUTED)), mx, my));
+		}
+
+		int py = y0 + 20;
+		// Lista (abas internas).
+		g.fill(x0, py, x0 + FIRM_LIST_W, y1, C_PANEL);
+		int tx = x0 + 4;
+		tx += subTab(g, mx, my, tx, py + 3, Lang.t("Lojas ", "Shops ") + firm.shops().stream().filter(FirmPayloads.ShopRow::linked).count(),
+				firmTab == FIRM_TAB_SHOPS, () -> {
+					firmTab = FIRM_TAB_SHOPS;
+					firmScroll = 0;
+				}) + 2;
+		tx += subTab(g, mx, my, tx, py + 3, Lang.t("Terrenos ", "Plots ") + firm.firmPlots(), firmTab == FIRM_TAB_PLOTS, () -> {
+			firmTab = FIRM_TAB_PLOTS;
+			firmScroll = 0;
+		}) + 2;
+		subTab(g, mx, my, tx, py + 3, Lang.t("Membros ", "Members ") + firm.members().size(), firmTab == FIRM_TAB_MEMBERS, () -> {
+			firmTab = FIRM_TAB_MEMBERS;
+			firmScroll = 0;
+		});
+		int rowH = 14;
+		int listY = py + 19;
+		int listBottom = firmTab == FIRM_TAB_MEMBERS ? y1 - 20 : y1 - 2;
+		int visible = (listBottom - listY) / rowH;
+		int rows = switch (firmTab) {
+			case FIRM_TAB_SHOPS -> firm.shops().size();
+			case FIRM_TAB_PLOTS -> firm.plots().size();
+			default -> firm.members().size() + firm.sentInvites().size();
+		};
+		int maxScroll = Math.max(0, rows - visible);
+		firmScroll = Math.clamp(firmScroll, 0, maxScroll);
+		int rowRight = x0 + FIRM_LIST_W - 6;
+		if (rows == 0) {
+			String[] empty = firmTab == FIRM_TAB_SHOPS
+					? new String[]{Lang.t("Nenhuma loja.", "No shops."), Lang.t("Crie lojas na aba Lojas.", "Create shops in the Shops tab.")}
+					: new String[]{Lang.t("Nenhum terreno.", "No plots."), Lang.t("Compre na aba Terras.", "Buy one in the Land tab.")};
+			g.text(font, empty[0], x0 + 6, listY + 4, C_DISABLED, false);
+			g.text(font, empty[1], x0 + 6, listY + 15, C_DISABLED, false);
+		}
+		for (int i = 0; i < visible && firmScroll + i < rows; i++) {
+			int index = firmScroll + i;
+			int ry = listY + i * rowH;
+			g.fill(x0 + 4, ry, rowRight + 2, ry + rowH - 1, C_PANEL_2);
+			if (firmTab == FIRM_TAB_SHOPS) {
+				FirmPayloads.ShopRow shop = firm.shops().get(index);
+				g.fill(x0 + 4, ry, x0 + 6, ry + rowH - 1, shop.linked() ? C_GOLD : C_PANEL_2);
+				g.text(font, shop.where(), x0 + 9, ry + 3, shop.linked() ? C_TEXT : C_MUTED, false);
+				if (shop.mine()) {
+					String label = shop.linked() ? Lang.t("Desvincular", "Unlink") : Lang.t("Vincular", "Link");
+					int bw = font.width(label) + 10;
+					miniButton(g, mx, my, rowRight - bw, ry + 1, bw, label, !pending, shop.linked() ? C_RED : C_GREEN,
+							() -> firmRequest(FirmPayloads.Action.LINK_SHOP, 0, shop.id(), 0, 0, ""));
+				} else {
+					String who = shop.ownerName();
+					g.text(font, who, rowRight - font.width(who), ry + 3, C_DISABLED, false);
+				}
+			} else if (firmTab == FIRM_TAB_PLOTS) {
+				FirmPayloads.PlotRow plot = firm.plots().get(index);
+				g.fill(x0 + 4, ry, x0 + 6, ry + rowH - 1, plot.linked() ? C_GOLD : C_PANEL_2);
+				String where = (plot.x() * 16) + ", " + (plot.z() * 16);
+				g.text(font, where, x0 + 9, ry + 3, plot.linked() ? C_TEXT : C_MUTED, false);
+				g.text(font, dimensionName(plot.dimension()), x0 + 13 + font.width(where), ry + 3, C_DISABLED, false);
+				if (plot.mine()) {
+					String label = plot.linked() ? Lang.t("Desvincular", "Unlink") : Lang.t("Vincular", "Link");
+					int bw = font.width(label) + 10;
+					miniButton(g, mx, my, rowRight - bw, ry + 1, bw, label, !pending, plot.linked() ? C_RED : C_GREEN,
+							() -> firmRequest(FirmPayloads.Action.LINK_PLOT, 0, 0, plot.x(), plot.z(), plot.dimension()));
+				} else {
+					g.text(font, plot.ownerName(), rowRight - font.width(plot.ownerName()), ry + 3, C_DISABLED, false);
+				}
+			} else if (index < firm.members().size()) {
+				FirmPayloads.MemberRow member = firm.members().get(index);
+				g.fill(x0 + 8, ry + 4, x0 + 12, ry + 8, member.online() ? C_GREEN : C_DISABLED);
+				g.text(font, member.name(), x0 + 16, ry + 3, C_TEXT, false);
+				g.text(font, firmRole(member.role()), x0 + 20 + font.width(member.name()), ry + 3, firmRoleColor(member.role()), false);
+				int bx = rowRight;
+				boolean canKick = firm.myRole() >= 0 && firm.myRole() <= com.cmsj.firm.FirmData.MANAGER && member.role() > firm.myRole();
+				if (canKick) {
+					bx -= 11;
+					miniButton(g, mx, my, bx, ry + 1, 11, "x", !pending, C_RED,
+							() -> firmRequest(FirmPayloads.Action.KICK, 0, 0, 0, 0, member.uuid()));
+					if (mx >= bx && mx < bx + 11 && my >= ry && my < ry + rowH) {
+						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+								Component.literal(Lang.t("Tirar da empresa", "Remove from company")).withColor(C_RED)), mx, my));
+					}
+				}
+				if (owner && member.role() != com.cmsj.firm.FirmData.OWNER) {
+					String label = member.role() == com.cmsj.firm.FirmData.MANAGER ? Lang.t("Rebaixar", "Demote") : Lang.t("Promover", "Promote");
+					int bw = font.width(label) + 10;
+					bx -= bw + 3;
+					miniButton(g, mx, my, bx, ry + 1, bw, label, !pending, C_BLUE,
+							() -> firmRequest(FirmPayloads.Action.TOGGLE_ROLE, 0, 0, 0, 0, member.uuid()));
+				}
+			} else {
+				FirmPayloads.InviteRow invite = firm.sentInvites().get(index - firm.members().size());
+				g.text(font, invite.name(), x0 + 16, ry + 3, C_MUTED, false);
+				g.text(font, Lang.t("convidado", "invited"), x0 + 20 + font.width(invite.name()), ry + 3, C_DISABLED, false);
+				if (boss) {
+					miniButton(g, mx, my, rowRight - 11, ry + 1, 11, "x", !pending, C_RED,
+							() -> firmRequest(FirmPayloads.Action.CANCEL_INVITE, 0, 0, 0, 0, invite.id()));
+				}
+			}
+		}
+		if (maxScroll > 0) {
+			int trackX = x0 + FIRM_LIST_W - 3;
+			int trackH = visible * rowH - 1;
+			int thumbH = Math.max(10, trackH * visible / rows);
+			int thumbY = listY + (trackH - thumbH) * firmScroll / maxScroll;
+			g.fill(trackX, listY, trackX + 2, listY + trackH, C_PANEL_2);
+			g.fill(trackX, thumbY, trackX + 2, thumbY + thumbH, C_BORDER);
+		}
+		if (firmTab == FIRM_TAB_MEMBERS) {
+			if (boss) {
+				boolean canInvite = !pending && !friendBox.getValue().isBlank();
+				miniButton(g, mx, my, x0 + FIRM_LIST_W - 62, y1 - 16, 56, Lang.t("Convidar", "Invite"), canInvite, C_GREEN, this::firmInvite);
+			} else {
+				g.text(font, Lang.t("Só dono e gerentes convidam.", "Only owner and managers invite."), x0 + 6, y1 - 14, C_DISABLED, false);
+			}
+		} else if (rows > 0 && firmTab == FIRM_TAB_SHOPS && my >= listY && my < listBottom && mx >= x0 && mx < x0 + FIRM_LIST_W) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Loja vinculada", "Linked shop")).withColor(C_GOLD),
+					Component.literal(Lang.t("A renda vai para o caixa da empresa.", "Its income goes to the company cash.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Membros podem abrir e repor;", "Members can open and restock it;")).withColor(C_MUTED),
+					Component.literal(Lang.t("gerentes mudam as margens.", "managers change the margins.")).withColor(C_MUTED)), mx, my));
+		} else if (rows > 0 && firmTab == FIRM_TAB_PLOTS && my >= listY && my < listBottom && mx >= x0 && mx < x0 + FIRM_LIST_W) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Terreno vinculado", "Linked plot")).withColor(C_GOLD),
+					Component.literal(Lang.t("Todos da empresa constroem nele.", "Everyone in the company builds on it.")).withColor(C_MUTED),
+					Component.literal(Lang.t("O IPTU sai do caixa da empresa.", "Its land tax comes from the company cash.")).withColor(C_MUTED)), mx, my));
+		}
+
+		// Caixa.
+		int rx = x0 + FIRM_LIST_W + 6;
+		int rw = W - 16 - FIRM_LIST_W - 6;
+		g.fill(rx, py, rx + rw, y1, C_PANEL);
+		g.text(font, Lang.t("Caixa", "Cash"), rx + 6, py + 5, C_GOLD, false);
+		labelValue(g, rx + 6, py + 17, rw - 12, Lang.t("Saldo", "Balance"), Economy.format(firm.cash()), C_GREEN);
+		labelValue(g, rx + 6, py + 28, rw - 12, Lang.t("Vendas (24 h)", "Sales (24 h)"), Economy.format(firm.revenueToday()), C_TEXT);
+		labelValue(g, rx + 6, py + 39, rw - 12, Lang.t("Vendas (total)", "Sales (total)"), Economy.format(firm.revenueTotal()), C_MUTED);
+		long typed = parseMoney(amountBox.getValue());
+		int bw = 44;
+		miniButton(g, mx, my, rx + rw - 6 - bw * 2 - 3, py + 53, bw, Lang.t("Aportar", "Deposit"), !pending && typed > 0, C_GREEN,
+				() -> firmRequest(FirmPayloads.Action.DEPOSIT, parseMoney(amountBox.getValue()), 0, 0, 0, ""));
+		int wx = rx + rw - 6 - bw;
+		miniButton(g, mx, my, wx, py + 53, bw, Lang.t("Sacar", "Withdraw"), !pending && owner && typed > 0, C_GOLD,
+				() -> firmRequest(FirmPayloads.Action.WITHDRAW, parseMoney(amountBox.getValue()), 0, 0, 0, ""));
+		if (mx >= wx && mx < wx + bw && my >= py + 53 && my < py + 64) {
+			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
+					Component.literal(Lang.t("Sacar para a sua conta", "Withdraw to your account")).withColor(C_GOLD),
+					Component.literal(Lang.t("Só o dono. Taxa de " + rate(settings.withdrawFee()) + ".",
+							"Owner only. " + rate(settings.withdrawFee()) + " fee.")).withColor(C_MUTED)), mx, my));
+		}
+
+		// IPTU da empresa.
+		g.fill(rx + 4, py + 70, rx + rw - 4, py + 71, C_BORDER);
+		g.text(font, Lang.t("IPTU da empresa", "Company land tax"), rx + 6, py + 75, C_GOLD, false);
+		labelValue(g, rx + 6, py + 87, rw - 12, Lang.t("Por dia", "Per day"), Economy.format(landSettings.dailyTax() * firm.firmPlots()), C_TEXT);
+		if (firm.landOwed() > 0) {
+			labelValue(g, rx + 6, py + 98, rw - 12, Lang.t("Atrasado", "Overdue"), Economy.format(firm.landOwed()), C_RED);
+			miniButton(g, mx, my, rx + rw - 58, py + 110, 52, Lang.t("Pagar", "Pay"), !pending && boss && firm.cash() > 0, C_GREEN,
+					() -> firmRequest(FirmPayloads.Action.PAY_TAX, 0, 0, 0, 0, ""));
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Sem pagar, um terreno sai da empresa.", "Unpaid: a plot leaves the company."),
+					rw - 70, rx + 6, py + 112, C_RED, false);
+		} else {
+			labelValue(g, rx + 6, py + 98, rw - 12, Lang.t("Próxima cobrança", "Next bill"),
+					firm.firmPlots() == 0 ? "—" : hoursText(firm.hoursToTax()), C_MUTED);
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Sai do caixa, com algum membro online.", "From the cash, while a member is online."),
+					rw - 12, rx + 6, py + 111, C_DISABLED, false);
+		}
+
+		// Sair ou fechar (com confirmação).
+		g.fill(rx + 4, py + 126, rx + rw - 4, py + 127, C_BORDER);
+		boolean confirming = System.currentTimeMillis() < firmConfirmUntil;
+		String exit = confirming ? Lang.t("Clique de novo para confirmar", "Click again to confirm")
+				: owner ? Lang.t("Fechar empresa", "Close company") : Lang.t("Sair da empresa", "Leave company");
+		bigButton(g, mx, my, rx + 6, y1 - 22, rw - 12, exit, !pending, C_RED, () -> {
+			if (System.currentTimeMillis() < firmConfirmUntil) {
+				firmConfirmUntil = 0;
+				firmRequest(owner ? FirmPayloads.Action.CLOSE : FirmPayloads.Action.LEAVE, 0, 0, 0, 0, "");
+			} else {
+				firmConfirmUntil = System.currentTimeMillis() + 3000;
+			}
+		});
+		if (owner) {
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("O caixa vai para a sua conta.", "The cash goes to your account."),
+					rw - 12, rx + 6, py + 132, C_DISABLED, false);
+		}
+	}
+
+	private void firmInvite() {
+		String name = friendBox.getValue().trim();
+		if (!pending && !name.isEmpty()) {
+			firmRequest(FirmPayloads.Action.INVITE, 0, 0, 0, 0, name);
 			friendBox.setValue("");
 		}
 	}
@@ -2607,7 +3020,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		List<Hotspot> current = hotspots;
 		if ((search.isVisible() && search.isMouseOver(event.x(), event.y()))
 				|| (amountBox.isVisible() && amountBox.isMouseOver(event.x(), event.y()))
-				|| (friendBox.isVisible() && friendBox.isMouseOver(event.x(), event.y()))) {
+				|| (friendBox.isVisible() && friendBox.isMouseOver(event.x(), event.y()))
+				|| (firmNameBox.isVisible() && firmNameBox.isMouseOver(event.x(), event.y()))) {
 			return super.mouseClicked(event, doubleClick);
 		}
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) {
@@ -2616,6 +3030,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		search.setFocused(false);
 		amountBox.setFocused(false);
 		friendBox.setFocused(false);
+		firmNameBox.setFocused(false);
 		setFocused(null);
 		for (int i = current.size() - 1; i >= 0; i--) {
 			Hotspot hotspot = current.get(i);
@@ -2643,6 +3058,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			landScroll -= (int) Math.signum(scrollY);
 			return true;
 		}
+		if (mode == Mode.COMPANY) {
+			firmScroll -= (int) Math.signum(scrollY);
+			return true;
+		}
 		if (mode == Mode.STOCKS) {
 			if (mouseX >= left + 8 + STOCK_LIST_W && selectedCompany >= 0) {
 				stockQty = Math.clamp(stockQty + (scrollY > 0 ? 1 : -1), 1, Math.max(1, maxStockQty()));
@@ -2664,10 +3083,14 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	public boolean keyPressed(KeyEvent event) {
 		// "E" (inventário) também fecha, como em outras telas do jogo, se não estiver digitando.
 		if (friendBox.isFocused() && (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)) {
-			addFriend();
+			if (mode == Mode.COMPANY) {
+				firmInvite();
+			} else {
+				addFriend();
+			}
 			return true;
 		}
-		if (!search.isFocused() && !amountBox.isFocused() && !friendBox.isFocused() && minecraft != null
+		if (!search.isFocused() && !amountBox.isFocused() && !friendBox.isFocused() && !firmNameBox.isFocused() && minecraft != null
 				&& minecraft.options.keyInventory.matches(event)) {
 			onClose();
 			return true;

@@ -95,6 +95,11 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | land | `map_radius` | 7 | Raio do mapa da aba Terras (7 = 15×15 chunks); também é a distância máxima para comprar |
 | land | `protect_explosions` | true | Explosões não quebram blocos de terreno comprado |
 | land | `dimensions` | superfície e Nether | Dimensões onde se compra terreno: `["minecraft:overworld"]` |
+| companies | `price` / `min_career_level` | 50000 / 8 | Custo para abrir uma empresa e nível de carreira exigido |
+| companies | `specialty_bonus` | 0.15 | Receita a mais nos produtos da especialidade (vendas a clientes NPC) |
+| companies | `customer_bonus` | 1 | Clientes NPC a mais por hora em cada loja da empresa |
+| companies | `withdraw_fee` | 0.05 | Taxa quando o dono saca do caixa |
+| companies | `max_members` | 10 | Membros por empresa, contando convites pendentes |
 
 Os textos das telas (juros, taxas, prêmios) acompanham os valores do servidor. Listas como `terms`,
 `plans` e `ranking_prizes` são trocadas inteiras: traga a lista completa que quiser.

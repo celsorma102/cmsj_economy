@@ -161,10 +161,27 @@ public final class EconomySettings {
 		).apply(i, Licenses::new));
 	}
 
+	/**
+	 * Empresas de jogadores: abertas com custo e nível de carreira mínimo. A especialidade (uma
+	 * categoria do mercado) faz as lojas da empresa venderem mais desses produtos.
+	 */
+	public record Firms(long price, int minCareerLevel, double specialtyBonus, int customerBonus, double withdrawFee,
+			int maxMembers) {
+		static final Firms DEFAULT = new Firms(50000, 8, 0.15, 1, 0.05, 10);
+		static final Codec<Firms> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.optionalFieldOf("price", DEFAULT.price).forGetter(Firms::price),
+				Codec.intRange(0, 1000).optionalFieldOf("min_career_level", DEFAULT.minCareerLevel).forGetter(Firms::minCareerLevel),
+				Codec.doubleRange(0, 5).optionalFieldOf("specialty_bonus", DEFAULT.specialtyBonus).forGetter(Firms::specialtyBonus),
+				Codec.intRange(0, 20).optionalFieldOf("customer_bonus", DEFAULT.customerBonus).forGetter(Firms::customerBonus),
+				Codec.doubleRange(0, 1).optionalFieldOf("withdraw_fee", DEFAULT.withdrawFee).forGetter(Firms::withdrawFee),
+				Codec.intRange(1, 100).optionalFieldOf("max_members", DEFAULT.maxMembers).forGetter(Firms::maxMembers)
+		).apply(i, Firms::new));
+	}
+
 	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news,
-			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land) {
+			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land, Firms firms) {
 		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT,
-				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT);
+				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT, Firms.DEFAULT);
 		public static final Codec<Values> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Bank.CODEC.optionalFieldOf("bank", Bank.DEFAULT).forGetter(Values::bank),
 				Market.CODEC.optionalFieldOf("market", Market.DEFAULT).forGetter(Values::market),
@@ -174,7 +191,8 @@ public final class EconomySettings {
 				FixedIncome.CODEC.optionalFieldOf("fixed_income", FixedIncome.DEFAULT).forGetter(Values::fixedIncome),
 				Insurance.CODEC.optionalFieldOf("insurance", Insurance.DEFAULT).forGetter(Values::insurance),
 				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses),
-				Land.CODEC.optionalFieldOf("land", Land.DEFAULT).forGetter(Values::land)
+				Land.CODEC.optionalFieldOf("land", Land.DEFAULT).forGetter(Values::land),
+				Firms.CODEC.optionalFieldOf("companies", Firms.DEFAULT).forGetter(Values::firms)
 		).apply(i, Values::new));
 	}
 
@@ -226,6 +244,10 @@ public final class EconomySettings {
 
 	public static Land land() {
 		return current.land;
+	}
+
+	public static Firms firms() {
+		return current.firms;
 	}
 
 	/** Lê e mescla todas as cópias do arquivo, de baixo para cima na lista de datapacks. */

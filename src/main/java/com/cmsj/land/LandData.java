@@ -26,7 +26,8 @@ public class LandData extends SavedData {
 				Codec.INT.fieldOf("x").forGetter(p -> p.x),
 				Codec.INT.fieldOf("z").forGetter(p -> p.z),
 				Codec.LONG.optionalFieldOf("paid", 0L).forGetter(p -> p.paid),
-				Codec.LONG.optionalFieldOf("bought_at", 0L).forGetter(p -> p.boughtAt)
+				Codec.LONG.optionalFieldOf("bought_at", 0L).forGetter(p -> p.boughtAt),
+				Codec.INT.optionalFieldOf("company", -1).forGetter(p -> p.company)
 		).apply(i, Plot::new));
 
 		public final UUID owner;
@@ -38,8 +39,16 @@ public class LandData extends SavedData {
 		public final long paid;
 		/** Hora do mercado da compra (o mais novo é o primeiro a ser perdido por IPTU atrasado). */
 		public final long boughtAt;
+		/** Empresa (de jogador) a que o terreno está vinculado, ou -1. */
+		public int company;
+
+		private Plot(UUID owner, String ownerName, String dimension, int x, int z, long paid, long boughtAt, int company) {
+			this(owner, ownerName, dimension, x, z, paid, boughtAt);
+			this.company = company;
+		}
 
 		public Plot(UUID owner, String ownerName, String dimension, int x, int z, long paid, long boughtAt) {
+			this.company = -1;
 			this.owner = owner;
 			this.ownerName = ownerName;
 			this.dimension = dimension;
@@ -123,6 +132,22 @@ public class LandData extends SavedData {
 		List<Plot> list = new ArrayList<>();
 		for (Plot plot : plots.values()) {
 			if (plot.owner.equals(owner)) {
+				list.add(plot);
+			}
+		}
+		return list;
+	}
+
+	/** Todos os terrenos (para vínculos com empresas). */
+	public java.util.Collection<Plot> all() {
+		return java.util.Collections.unmodifiableCollection(plots.values());
+	}
+
+	/** Terrenos vinculados a uma empresa. */
+	public List<Plot> plotsOfFirm(int firm) {
+		List<Plot> list = new ArrayList<>();
+		for (Plot plot : plots.values()) {
+			if (plot.company == firm) {
 				list.add(plot);
 			}
 		}

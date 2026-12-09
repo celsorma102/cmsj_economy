@@ -34,6 +34,8 @@ public final class LandPayloads {
 	public static final int BLOCKED = 4;
 	/** Chunk não carregado: não dá para saber se tem estrutura. */
 	public static final int UNKNOWN = 5;
+	/** Da empresa do jogador. */
+	public static final int FIRM = 6;
 
 	public enum Action {
 		BUY, SELL, PAY_TAX, TRUST, UNTRUST, TOGGLE_BORDERS;
@@ -221,9 +223,11 @@ public final class LandPayloads {
 				String label = "";
 				if (plot != null) {
 					LandData.Owner owner = data.ownerOrNull(plot.owner);
-					type = plot.owner.equals(player.getUUID()) ? MINE
+					var firm = LandEngine.firmOf(server, plot);
+					type = firm != null && firm.members.containsKey(player.getUUID()) ? FIRM
+							: plot.owner.equals(player.getUUID()) ? MINE
 							: owner != null && owner.trusted.containsKey(player.getUUID()) ? FRIEND : OTHER;
-					label = plot.ownerName;
+					label = firm != null ? firm.name : plot.ownerName;
 				} else {
 					String blocked = LandEngine.blockedBy(level, x, z, false);
 					if (blocked == null) {

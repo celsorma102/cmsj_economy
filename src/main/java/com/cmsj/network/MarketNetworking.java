@@ -32,6 +32,7 @@ public final class MarketNetworking {
 				Lang.run(context.player(), () -> sendSnapshot(context.player(), payload.open())));
 		registerBank();
 		LandPayloads.registerServer();
+		FirmPayloads.registerServer();
 
 		ServerPlayNetworking.registerGlobalReceiver(MarketPayloads.Trade.TYPE, (payload, context) -> Lang.run(context.player(), () -> {
 			ServerPlayer player = context.player();
@@ -209,7 +210,7 @@ public final class MarketNetworking {
 		ServerPlayNetworking.send(player, new MarketPayloads.Snapshot(open,
 				Economy.getBalance(server, player.getUUID()), data.totalHours, data.hourTicks,
 				messageKind, message, items, events, offers, contractView, careerView, bankView(server, player),
-				companies(server, player), auctions(server, player), tab, LandPayloads.view(player)));
+				companies(server, player), auctions(server, player), tab, LandPayloads.view(player), FirmPayloads.view(player)));
 		checkAdvancements(server, player, profile.level(), contracts);
 	}
 

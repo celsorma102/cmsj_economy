@@ -568,7 +568,9 @@ public final class CareerEngine {
 	private static void runShops(MinecraftServer server, UUID owner, CareerData.Profile profile, ServerPlayer player,
 			Set<String> seenShops) {
 		long hourRevenue = 0;
+		long firmRevenue = 0;
 		int hourSold = 0;
+		String firmName = null;
 		var shopIt = profile.shops.iterator();
 		while (shopIt.hasNext()) {
 			CareerData.Shop shop = shopIt.next();
@@ -598,15 +600,21 @@ public final class CareerEngine {
 				continue;
 			}
 			shop.status = 0;
-			int customers = customersBase(level, shop, profile.level()) + RANDOM.nextInt(2);
+			com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(server, owner, shop);
+			int customers = customersBase(level, shop, profile.level()) + RANDOM.nextInt(2)
+					+ com.cmsj.firm.FirmEngine.customerBonus(firm);
 			MarketData market = MarketEngine.data(server);
 			for (int c = 0; c < customers; c++) {
 				List<Integer> slots = new ArrayList<>();
 				for (int slot = 0; slot < container.getContainerSize(); slot++) {
 					ItemStack stack = container.getItem(slot);
-					if (!stack.isEmpty() && MarketEngine.isSellable(stack, stack.getItem())
-							&& MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()) != null) {
+					MarketCatalog.Entry stackEntry = stack.isEmpty() ? null
+							: MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+					if (stackEntry != null && MarketEngine.isSellable(stack, stack.getItem())) {
 						slots.add(slot);
+						if (com.cmsj.firm.FirmEngine.isSpecialty(firm, stackEntry)) {
+							slots.add(slot); // clientes procuram mais o produto de especialista
+						}
 					}
 				}
 				if (slots.isEmpty()) {
@@ -626,8 +634,15 @@ public final class CareerEngine {
 				// Clientes pagam o preço justo (meio de mercado) mais a margem: melhor que vender direto,
 				// mas aos poucos.
 				double unit = MarketEngine.midPrice(market, entry) * (1.0 + margin);
-				long revenue = MarketMath.sellTotal(unit, entry.unitFactor(), amount);
-				BankEngine.credit(server, owner, revenue); // renda da loja cai na conta corrente
+				long revenue = com.cmsj.firm.FirmEngine.withSpecialty(firm, entry,
+						MarketMath.sellTotal(unit, entry.unitFactor(), amount));
+				if (firm != null) {
+					com.cmsj.firm.FirmEngine.credit(server, firm, revenue); // loja de empresa: vai para o caixa
+					firmRevenue += revenue;
+					firmName = firm.name;
+				} else {
+					BankEngine.credit(server, owner, revenue); // renda da loja cai na conta corrente
+				}
 				container.removeItem(slot, amount);
 				container.setChanged();
 				MarketEngine.recordSale(market, entry, amount);
@@ -649,10 +664,21 @@ public final class CareerEngine {
 		}
 		if (player != null && hourSold > 0) {
 			final int sold = hourSold;
-			final long revenue = hourRevenue;
-			Lang.say(player, () -> Component.literal(Lang.tr("[Loja] Clientes compraram ") + sold + Lang.tr(" itens: "))
-					.withStyle(ChatFormatting.GREEN)
-					.append(Component.literal("+" + Economy.format(revenue) + Lang.tr(" na conta corrente")).withStyle(ChatFormatting.GOLD)));
+			final long personal = hourRevenue - firmRevenue;
+			final long toFirm = firmRevenue;
+			final String firmLabel = firmName;
+			Lang.say(player, () -> {
+				var message = Component.literal(Lang.tr("[Loja] Clientes compraram ") + sold + Lang.tr(" itens: "))
+						.withStyle(ChatFormatting.GREEN);
+				if (personal > 0) {
+					message.append(Component.literal("+" + Economy.format(personal) + Lang.tr(" na conta corrente")).withStyle(ChatFormatting.GOLD));
+				}
+				if (toFirm > 0) {
+					message.append(Component.literal((personal > 0 ? " • " : "") + "+" + Economy.format(toFirm)
+							+ Lang.t(" no caixa de ", " to the cash of ") + firmLabel).withStyle(ChatFormatting.AQUA));
+				}
+				return message;
+			});
 		}
 	}
 

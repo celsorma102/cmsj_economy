@@ -127,13 +127,17 @@ public final class LandGuard {
 			}
 			for (ServerPlayer player : server.getPlayerList().getPlayers()) {
 				LandData.Plot plot = LandEngine.plotAt(player.level(), player.blockPosition());
-				String area = plot == null ? "" : plot.owner.toString();
+				var firm = LandEngine.firmOf(server, plot);
+				String area = plot == null ? "" : firm != null ? "firm:" + firm.id : plot.owner.toString();
 				String last = LAST_AREA.put(player.getUUID(), area);
 				if (last == null || last.equals(area)) {
 					continue;
 				}
 				Lang.run(player, () -> player.sendOverlayMessage(plot == null
 						? Component.literal(Lang.t("Área livre", "Unclaimed land")).withStyle(ChatFormatting.GRAY)
+						: firm != null
+								? Component.literal("⌂ " + firm.name + (firm.members.containsKey(player.getUUID())
+										? Lang.t(" (sua empresa)", " (your company)") : "")).withStyle(ChatFormatting.YELLOW)
 						: plot.owner.equals(player.getUUID())
 								? Component.literal("⌂ " + Lang.t("Seu terreno", "Your land")).withStyle(ChatFormatting.GREEN)
 								: Component.literal("⌂ " + Lang.t("Terreno de " + plot.ownerName, plot.ownerName + "'s land"))
@@ -167,6 +171,8 @@ public final class LandGuard {
 			new net.minecraft.core.particles.DustParticleOptions(0x3DFF6E, 1.4f);
 	private static final net.minecraft.core.particles.DustParticleOptions BORDER_FRIEND =
 			new net.minecraft.core.particles.DustParticleOptions(0x3DB8FF, 1.4f);
+	private static final net.minecraft.core.particles.DustParticleOptions BORDER_FIRM =
+			new net.minecraft.core.particles.DustParticleOptions(0xFFC83D, 1.4f);
 	private static final net.minecraft.core.particles.DustParticleOptions BORDER_OTHER =
 			new net.minecraft.core.particles.DustParticleOptions(0xFF4A3D, 1.4f);
 
@@ -188,7 +194,10 @@ public final class LandGuard {
 					continue;
 				}
 				var color = BORDER_OTHER;
-				if (plot.owner.equals(player.getUUID())) {
+				var firm = LandEngine.firmOf(player.level().getServer(), plot);
+				if (firm != null && firm.members.containsKey(player.getUUID())) {
+					color = BORDER_FIRM;
+				} else if (plot.owner.equals(player.getUUID())) {
 					color = BORDER_MINE;
 				} else {
 					LandData.Owner owner = data.ownerOrNull(plot.owner);
@@ -200,25 +209,36 @@ public final class LandGuard {
 				double maxX = cx * 16 + 15.85;
 				double minZ = cz * 16 + 0.15;
 				double maxZ = cz * 16 + 15.85;
-				if (!sameOwner(data, dimension, cx, cz - 1, plot)) {
+				var server = player.level().getServer();
+				if (!sameOwner(server, data, dimension, cx, cz - 1, plot)) {
 					edge(player, level, color, minX, minZ, maxX, minZ, y);
 				}
-				if (!sameOwner(data, dimension, cx, cz + 1, plot)) {
+				if (!sameOwner(server, data, dimension, cx, cz + 1, plot)) {
 					edge(player, level, color, minX, maxZ, maxX, maxZ, y);
 				}
-				if (!sameOwner(data, dimension, cx - 1, cz, plot)) {
+				if (!sameOwner(server, data, dimension, cx - 1, cz, plot)) {
 					edge(player, level, color, minX, minZ, minX, maxZ, y);
 				}
-				if (!sameOwner(data, dimension, cx + 1, cz, plot)) {
+				if (!sameOwner(server, data, dimension, cx + 1, cz, plot)) {
 					edge(player, level, color, maxX, minZ, maxX, maxZ, y);
 				}
 			}
 		}
 	}
 
-	private static boolean sameOwner(LandData data, String dimension, int cx, int cz, LandData.Plot plot) {
+	/** Mesmo "dono" para a borda: a mesma empresa, ou o mesmo jogador (fora de empresa). */
+	private static boolean sameOwner(net.minecraft.server.MinecraftServer server, LandData data, String dimension, int cx,
+			int cz, LandData.Plot plot) {
 		LandData.Plot other = data.at(dimension, cx, cz);
-		return other != null && other.owner.equals(plot.owner);
+		if (other == null) {
+			return false;
+		}
+		var firm = LandEngine.firmOf(server, plot);
+		var otherFirm = LandEngine.firmOf(server, other);
+		if (firm != null || otherFirm != null) {
+			return firm == otherFirm;
+		}
+		return other.owner.equals(plot.owner);
 	}
 
 	private static void edge(ServerPlayer player, ServerLevel level, net.minecraft.core.particles.DustParticleOptions color,
