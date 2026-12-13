@@ -81,6 +81,16 @@ public class CareerData extends SavedData {
 	}
 
 	/** Baú de loja do jogador. {@code status}: 0 = ok, 1 = vazio, 2 = baú sumiu. */
+	/** Campos da loja que não cabem nos 16 de um codec; ficam no mesmo nível no arquivo. */
+	private record Extra(Map<String, Integer> itemMargins, int company, ShopUpgrades.Perks perks) {
+		static final com.mojang.serialization.MapCodec<Extra> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
+				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("item_margins", Map.of()).forGetter(Extra::itemMargins),
+				Codec.INT.optionalFieldOf("company", -1).forGetter(Extra::company),
+				ShopUpgrades.Perks.CODEC.optionalFieldOf("upgrades").forGetter(e -> e.perks.paid.isEmpty()
+						? java.util.Optional.empty() : java.util.Optional.of(e.perks))
+		).apply(i, (margins, company, perks) -> new Extra(margins, company, perks.orElseGet(ShopUpgrades.Perks::new))));
+	}
+
 	public static final class Shop {
 		static final Codec<Shop> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.INT.fieldOf("id").forGetter(s -> s.id),
@@ -97,8 +107,7 @@ public class CareerData extends SavedData {
 				UUIDUtil.STRING_CODEC.optionalFieldOf("label").forGetter(s -> java.util.Optional.ofNullable(s.label)),
 				Codec.LONG.listOf().optionalFieldOf("history", List.of()).forGetter(s -> s.history),
 				Codec.STRING.optionalFieldOf("owner_name", "").forGetter(s -> s.ownerName),
-				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("item_margins", Map.of()).forGetter(s -> s.itemMargins),
-				Codec.INT.optionalFieldOf("company", -1).forGetter(s -> s.company)
+				Extra.CODEC.forGetter(s -> new Extra(s.itemMargins, s.company, s.perks))
 		).apply(i, Shop::new));
 
 		public final int id;
@@ -124,6 +133,8 @@ public class CareerData extends SavedData {
 		public final Map<String, Integer> itemMargins = new HashMap<>();
 		/** Empresa (de jogador) a que a loja pertence, ou -1: a renda vai para o caixa dela. */
 		public int company = -1;
+		/** Melhorias compradas (depósito, fachada, balcão). */
+		public ShopUpgrades.Perks perks = new ShopUpgrades.Perks();
 
 		/** Índice da margem que vale para esse item. */
 		public int marginIndexFor(String itemId) {
@@ -147,11 +158,11 @@ public class CareerData extends SavedData {
 
 		private Shop(int id, String dimension, BlockPos pos, int margin, long soldTotal, long revenueTotal,
 				long lastRevenue, int lastSold, int status, int loyalty, boolean sellToPlayers,
-				java.util.Optional<java.util.UUID> label, List<Long> history, String ownerName, Map<String, Integer> itemMargins,
-				int company) {
+				java.util.Optional<java.util.UUID> label, List<Long> history, String ownerName, Extra extra) {
 			this(id, dimension, pos, margin, soldTotal, revenueTotal, lastRevenue, lastSold, status);
-			this.company = company;
-			this.itemMargins.putAll(itemMargins);
+			this.company = extra.company();
+			this.perks = extra.perks();
+			this.itemMargins.putAll(extra.itemMargins());
 			this.loyalty = loyalty;
 			this.sellToPlayers = sellToPlayers;
 			this.label = label.orElse(null);

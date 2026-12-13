@@ -73,6 +73,11 @@ public final class LandEngine {
 
 	/** O jogador é dono, amigo do dono, membro da empresa do terreno ou operador agachado. */
 	public static boolean canUse(ServerPlayer player, LandData.Plot plot) {
+		return hasAccess(player, plot) || (ShopGuard.isOperator(player) && player.isShiftKeyDown());
+	}
+
+	/** Dono, amigo do dono ou membro da empresa do terreno (sem o privilégio de operador). */
+	public static boolean hasAccess(ServerPlayer player, LandData.Plot plot) {
 		if (plot == null || plot.owner.equals(player.getUUID())) {
 			return true;
 		}
@@ -81,10 +86,7 @@ public final class LandEngine {
 			return true;
 		}
 		LandData.Owner owner = data(player.level().getServer()).ownerOrNull(plot.owner);
-		if (owner != null && owner.trusted.containsKey(player.getUUID())) {
-			return true;
-		}
-		return ShopGuard.isOperator(player) && player.isShiftKeyDown();
+		return owner != null && owner.trusted.containsKey(player.getUUID());
 	}
 
 	public static boolean canBuild(ServerPlayer player, ServerLevel level, BlockPos pos) {
@@ -188,6 +190,11 @@ public final class LandEngine {
 
 	/** Tira da conta e, se faltar, do bolso; com {@code partial}, tira o que der. Devolve quanto tirou. */
 	private static long charge(MinecraftServer server, UUID player, long cents, boolean partial) {
+		return charge(server, player, cents, partial, "terras");
+	}
+
+	/** {@code source}: como o gasto aparece no relatório diário da economia. */
+	public static long charge(MinecraftServer server, UUID player, long cents, boolean partial, String source) {
 		BankData bank = BankEngine.data(server);
 		long account = bank.account(player);
 		long wallet = Economy.getBalance(server, player);
@@ -197,7 +204,7 @@ public final class LandEngine {
 		long total = Math.min(cents, account + wallet);
 		long fromAccount = Math.min(account, total);
 		bank.accounts.put(player, account - fromAccount);
-		com.cmsj.tax.TaxEngine.flow(server, "terras", -total);
+		com.cmsj.tax.TaxEngine.flow(server, source, -total);
 		bank.markDirty();
 		if (total > fromAccount) {
 			Economy.add(server, player, -(total - fromAccount));
@@ -276,8 +283,10 @@ public final class LandEngine {
 		if (!mine && !ShopGuard.isOperator(player)) {
 			return fail(Lang.t("Esse terreno não é seu.", "This plot isn't yours."));
 		}
-		long back = Math.round(plot.paid * EconomySettings.land().refund());
 		data.remove(plot);
+		// Era o último terreno da propriedade: as melhorias dela também são devolvidas.
+		long upgrades = LandUpgrades.onRemoved(data, plot);
+		long back = Math.round((plot.paid + upgrades) * EconomySettings.land().refund());
 		refund(server, plot.owner, back);
 		if (!mine) {
 			ServerPlayer owner = server.getPlayerList().getPlayer(plot.owner);
@@ -398,6 +407,7 @@ public final class LandEngine {
 				// Perde o terreno mais novo; a dívida dele some junto.
 				LandData.Plot newest = plots.stream().max(Comparator.comparingLong(p -> p.boughtAt)).orElseThrow();
 				data.remove(newest);
+				LandUpgrades.onRemoved(data, newest);
 				owner.owed = Math.max(0, owner.owed - settings.dailyTax() * owner.overdueDays);
 				owner.overdueDays = owner.owed > 0 ? settings.graceDays() : 0;
 				Lang.say(player, () -> Component.literal(Lang.t("[Terras] IPTU atrasado: você perdeu o terreno em " + (newest.x * 16) + ", " + (newest.z * 16) + ".",

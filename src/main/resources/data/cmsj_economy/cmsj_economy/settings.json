@@ -12,7 +12,7 @@
   "market": {
     "event_chance_per_day": 0.45,
     "max_events": 2,
-    "price_min_multiplier": 0.25,
+    "price_min_multiplier": 0.05,
     "price_max_multiplier": 4.0,
     "auction_chance_per_hour": 0.03,
     "max_auctions": 3
@@ -95,6 +95,18 @@
       "minecraft:overworld",
       "minecraft:the_nether"
     ]
+  },
+  "upgrades": {
+    "land_lighting": 200000,
+    "land_welcome": 50000,
+    "land_travel_point": 1000000,
+    "travel_base": 2000,
+    "travel_per_100_blocks": 100,
+    "travel_dimension": 10000,
+    "shop_storage": 250000,
+    "shop_facade": 50000,
+    "shop_counter": 600000,
+    "counter_offers": 6
   },
   "companies": {
     "price": 50000,

@@ -19,12 +19,12 @@
     "minecraft:lantern": 350,
     "minecraft:bookshelf": 450,
     "minecraft:experience_bottle": {"price": 500, "buy_premium": 3.0},
-    "minecraft:brewing_stand": {"price": 900, "buy_premium": 4.0},
+    "minecraft:brewing_stand": {"price": 900, "buy_premium": 80.0},
     "minecraft:map": 1650,
     "minecraft:bell": 4000,
-    "minecraft:ender_chest": {"price": 14000, "buy_premium": 3.0},
+    "minecraft:ender_chest": {"price": 14000, "sell_only": true},
     "minecraft:anvil": {"price": 12000, "buy_premium": 2.0},
-    "minecraft:enchanting_table": {"price": 38000, "buy_premium": 3.0},
-    "minecraft:beacon": {"price": 200000, "buy_premium": 2.0}
+    "minecraft:enchanting_table": {"price": 45600, "buy_premium": 5.0},
+    "minecraft:beacon": {"price": 200000, "sell_only": true}
   }
 }

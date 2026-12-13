@@ -19,14 +19,14 @@
     "minecraft:iron_axe": 1150,
     "minecraft:compass": 1500,
     "minecraft:golden_pickaxe": 2200,
-    "minecraft:name_tag": 2500,
+    "minecraft:name_tag": 30,
     "minecraft:clock": 2900,
-    "minecraft:saddle": 3000,
-    "minecraft:diamond_shovel": {"price": 16000, "buy_premium": 2.0},
-    "minecraft:diamond_hoe": {"price": 31000, "buy_premium": 2.0},
-    "minecraft:diamond_pickaxe": {"price": 46000, "buy_premium": 2.0},
-    "minecraft:diamond_axe": {"price": 46000, "buy_premium": 2.0},
-    "minecraft:netherite_pickaxe": {"price": 300000, "buy_premium": 2.0},
-    "minecraft:netherite_axe": {"price": 300000, "buy_premium": 2.0}
+    "minecraft:saddle": 600,
+    "minecraft:diamond_shovel": {"price": 12800, "buy_premium": 5.0},
+    "minecraft:diamond_hoe": {"price": 24800, "buy_premium": 5.0},
+    "minecraft:diamond_pickaxe": {"price": 36800, "buy_premium": 5.0},
+    "minecraft:diamond_axe": {"price": 36800, "buy_premium": 5.0},
+    "minecraft:netherite_pickaxe": {"price": 240000, "buy_premium": 5.0},
+    "minecraft:netherite_axe": {"price": 240000, "buy_premium": 5.0}
   }
 }

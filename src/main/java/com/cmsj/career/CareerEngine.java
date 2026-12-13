@@ -89,10 +89,9 @@ public final class CareerEngine {
 
 	// ------------------------------------------------------------------ vantagens
 
-	/** Ágio de progressão que este jogador paga, já com o desconto da carreira. */
-	public static double premiumFor(MinecraftServer server, UUID player, MarketCatalog.Entry entry) {
-		double reduction = CareerLevels.premiumReduction(level(server, player));
-		return 1.0 + (entry.buyPremium() - 1.0) * (1.0 - reduction);
+	/** Bônus da carreira ao vender itens de progressão. */
+	public static double progressionBonus(MinecraftServer server, UUID player) {
+		return CareerLevels.progressionBonus(level(server, player));
 	}
 
 	public static double sellBonus(MinecraftServer server, UUID player) {
@@ -377,6 +376,10 @@ public final class CareerEngine {
 		if (entry == null) {
 			return Result.fail(Lang.tr("Item não negociável."));
 		}
+		if (entry.sellOnly()) {
+			return Result.fail(Lang.t("Item de progressão: o mercado só compra, não vende.",
+					"Progression item: the market only buys it, never sells it."));
+		}
 		MarketData market = MarketEngine.data(server);
 		double now = MarketEngine.buyPriceFor(player, market, entry);
 		boolean forSale = MarketEngine.isAvailable(market, itemId);
@@ -445,6 +448,9 @@ public final class CareerEngine {
 				}
 			}
 		}
+		if (level instanceof ServerLevel serverLevel && ShopGuard.findStorage(serverLevel, pos) != null) {
+			return Result.fail(Lang.t("Esse baú é o depósito de uma loja.", "This chest is a shop's storage."));
+		}
 		CareerData data = data(server);
 		CareerData.Shop shop = new CareerData.Shop(data.nextId++, dimension, pos.immutable(), 1, 0, 0, 0, 0, 0);
 		shop.ownerName = player.getName().getString();
@@ -485,6 +491,7 @@ public final class CareerEngine {
 			if (level != null) {
 				ShopGuard.removeLabel(level, removed);
 			}
+			ShopUpgrades.onClosed(server, player.getUUID(), removed);
 			data(server).markDirty();
 			return new Result(true, Lang.tr("Loja fechada. Os itens continuam no baú."));
 		}
@@ -514,7 +521,7 @@ public final class CareerEngine {
 		while (it.hasNext()) {
 			CareerData.Order order = it.next();
 			MarketCatalog.Entry entry = MarketCatalog.get(order.itemId);
-			if (entry == null) {
+			if (entry == null || entry.sellOnly()) { // a ordem não reserva dinheiro: é só cancelar
 				it.remove();
 				continue;
 			}
@@ -598,9 +605,11 @@ public final class CareerEngine {
 			// As duas metades de um baú duplo são a mesma loja: a repetida é fechada.
 			if (!seenShops.add(shop.dimension + "|" + canonicalPos(level, shop.pos).asLong())) {
 				shopIt.remove();
+				ShopUpgrades.onClosed(server, owner, shop);
 				continue;
 			}
 			shop.status = 0;
+			ShopUpgrades.restock(level, shop, container);
 			com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(server, owner, shop);
 			int customers = customersBase(level, shop, profile.level()) + RANDOM.nextInt(2)
 					+ com.cmsj.firm.FirmEngine.customerBonus(firm);
@@ -617,7 +626,7 @@ public final class CareerEngine {
 					ItemStack stack = container.getItem(slot);
 					MarketCatalog.Entry stackEntry = stack.isEmpty() ? null
 							: MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-					if (stackEntry != null && MarketEngine.isSellable(stack, stack.getItem())) {
+					if (stackEntry != null && ShopService.sells(shop, stack)) {
 						slots.add(slot);
 						if (com.cmsj.firm.FirmEngine.isSpecialty(firm, stackEntry)) {
 							slots.add(slot); // clientes procuram mais o produto de especialista

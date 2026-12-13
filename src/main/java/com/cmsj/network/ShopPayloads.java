@@ -21,6 +21,7 @@ public final class ShopPayloads {
 		PayloadTypeRegistry.clientboundPlay().register(BuyView.TYPE, BuyView.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Command.TYPE, Command.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Buy.TYPE, Buy.CODEC);
+		PayloadTypeRegistry.serverboundPlay().register(Sell.TYPE, Sell.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Candidate.TYPE, Candidate.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Create.TYPE, Create.CODEC);
 	}
@@ -86,6 +87,43 @@ public final class ShopPayloads {
 		}
 	}
 
+	/** Oferta do balcão como o dono configurou. */
+	public record OfferEdit(String itemId, long price, int left, boolean keep) {
+	}
+
+	/**
+	 * Melhorias da loja, na ordem de {@link com.cmsj.career.ShopUpgrades.Type}: 0 não tem, 1 ligada, 2 desligada.
+	 * {@code storageLink}: 0 nenhum baú escolhido, 1 ligado, 2 o baú sumiu.
+	 */
+	public record Upgrades(byte[] states, int storageLink, BlockPos storage, int style, List<OfferEdit> offers) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeByteArray(states);
+			buf.writeVarInt(storageLink);
+			buf.writeBlockPos(storage);
+			buf.writeVarInt(style);
+			buf.writeVarInt(offers.size());
+			for (OfferEdit o : offers) {
+				buf.writeUtf(o.itemId(), 256);
+				buf.writeVarLong(o.price());
+				buf.writeVarInt(o.left());
+				buf.writeBoolean(o.keep());
+			}
+		}
+
+		static Upgrades read(RegistryFriendlyByteBuf buf) {
+			byte[] states = buf.readByteArray(16);
+			int link = buf.readVarInt();
+			BlockPos storage = buf.readBlockPos();
+			int style = buf.readVarInt();
+			int n = buf.readVarInt();
+			List<OfferEdit> offers = new ArrayList<>();
+			for (int i = 0; i < n; i++) {
+				offers.add(new OfferEdit(buf.readUtf(256), buf.readVarLong(), buf.readVarInt(), buf.readBoolean()));
+			}
+			return new Upgrades(states, link, storage, style, offers);
+		}
+	}
+
 	/**
 	 * Painel do dono, enviado ao abrir o baú-loja e depois de cada mudança. {@code status}: 0 aberta,
 	 * 1 sem estoque. Os bônus somados dão os clientes por hora (mais 0 ou 1 aleatório).
@@ -95,7 +133,7 @@ public final class ShopPayloads {
 			int base, int levelBonus, int village, int caixa, int loyaltyBonus, int loyalty,
 			int margin, boolean sellToPlayers, List<PriceRow> prices,
 			int weekRank, int weekCount, long weekRevenue, int weekHoursLeft, List<String> topNames, List<Long> topValues,
-			int adBonus, String firmName, String specialty, int firmBonus, String subSpecialty) implements CustomPacketPayload {
+			int adBonus, String firmName, String specialty, int firmBonus, String subSpecialty, Upgrades upgrades) implements CustomPacketPayload {
 		public static final Type<Panel> TYPE = new Type<>(CMSJ_economy.id("shop_panel"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Panel> CODEC =
 				CustomPacketPayload.codec(Panel::write, Panel::read);
@@ -140,6 +178,7 @@ public final class ShopPayloads {
 			buf.writeUtf(specialty, 32);
 			buf.writeVarInt(firmBonus);
 			buf.writeUtf(subSpecialty, 32);
+			upgrades.write(buf);
 		}
 
 		private static Panel read(RegistryFriendlyByteBuf buf) {
@@ -184,7 +223,7 @@ public final class ShopPayloads {
 			return new Panel(shopId, index, count, dimension, pos, status, lastRevenue, today, total, history,
 					base, levelBonus, village, caixa, loyaltyBonus, loyalty, margin, sellToPlayers, prices,
 					weekRank, weekCount, weekRevenue, weekHoursLeft, topNames, topValues, buf.readVarInt(), buf.readUtf(64),
-					buf.readUtf(32), buf.readVarInt(), buf.readUtf(32));
+					buf.readUtf(32), buf.readVarInt(), buf.readUtf(32), Upgrades.read(buf));
 		}
 
 		@Override
@@ -207,9 +246,27 @@ public final class ShopPayloads {
 		}
 	}
 
+	/**
+	 * Um item que o balcão compra: {@code wanted} = quantos aceita agora (oferta, espaço e dinheiro da loja),
+	 * {@code have} = quantos o jogador tem no inventário.
+	 */
+	public record OfferRow(ItemStack stack, int wanted, int have, long unit, double marketSell) {
+		void write(RegistryFriendlyByteBuf buf) {
+			ItemStack.STREAM_CODEC.encode(buf, stack);
+			buf.writeVarInt(wanted);
+			buf.writeVarInt(have);
+			buf.writeVarLong(unit);
+			buf.writeDouble(marketSell);
+		}
+
+		static OfferRow read(RegistryFriendlyByteBuf buf) {
+			return new OfferRow(ItemStack.STREAM_CODEC.decode(buf), buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readDouble());
+		}
+	}
+
 	/** Tela de compra. {@code open}: abrir a tela (ou só atualizar a aberta). {@code kind}: 0 nada, 1 ok, 2 erro. */
 	public record BuyView(boolean open, String ownerName, BlockPos pos, int marginPercent, long wallet,
-			List<BuyRow> rows, String message, int kind) implements CustomPacketPayload {
+			List<BuyRow> rows, String message, int kind, boolean selling, List<OfferRow> offers) implements CustomPacketPayload {
 		public static final Type<BuyView> TYPE = new Type<>(CMSJ_economy.id("shop_buy_view"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, BuyView> CODEC =
 				CustomPacketPayload.codec(BuyView::write, BuyView::read);
@@ -224,6 +281,9 @@ public final class ShopPayloads {
 			rows.forEach(r -> r.write(buf));
 			buf.writeUtf(message, 512);
 			buf.writeVarInt(kind);
+			buf.writeBoolean(selling);
+			buf.writeVarInt(offers.size());
+			offers.forEach(o -> o.write(buf));
 		}
 
 		private static BuyView read(RegistryFriendlyByteBuf buf) {
@@ -237,7 +297,15 @@ public final class ShopPayloads {
 			for (int i = 0; i < n; i++) {
 				rows.add(BuyRow.read(buf));
 			}
-			return new BuyView(open, owner, pos, margin, wallet, rows, buf.readUtf(512), buf.readVarInt());
+			String message = buf.readUtf(512);
+			int kind = buf.readVarInt();
+			boolean selling = buf.readBoolean();
+			n = buf.readVarInt();
+			List<OfferRow> offers = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				offers.add(OfferRow.read(buf));
+			}
+			return new BuyView(open, owner, pos, margin, wallet, rows, message, kind, selling, offers);
 		}
 
 		@Override
@@ -252,6 +320,15 @@ public final class ShopPayloads {
 	public static final int OP_CLOSE = 2;
 	/** Margem própria de um item: {@code value} = índice da margem, ou -1 para voltar à da loja. */
 	public static final int OP_ITEM_MARGIN = 3;
+	/** Melhorias: {@code value} = índice em {@link com.cmsj.career.ShopUpgrades.Type}. */
+	public static final int OP_UPGRADE_BUY = 4;
+	public static final int OP_UPGRADE_TOGGLE = 5;
+	/** O próximo baú em que o jogador clicar vira o depósito. */
+	public static final int OP_STORAGE_PICK = 6;
+	public static final int OP_STYLE = 7;
+	/** {@code itemId} = "item|preço em centavos|quantidade|guardar (0 ou 1)". */
+	public static final int OP_OFFER_SET = 8;
+	public static final int OP_OFFER_REMOVE = 9;
 
 	public record Command(int shopId, int op, int value, String itemId) implements CustomPacketPayload {
 		public Command(int shopId, int op, int value) {
@@ -275,6 +352,28 @@ public final class ShopPayloads {
 
 		@Override
 		public Type<Command> type() {
+			return TYPE;
+		}
+	}
+
+	/** Vender {@code amount} de um item ao balcão da loja cujo baú está em {@code pos}. */
+	public record Sell(BlockPos pos, String itemId, int amount) implements CustomPacketPayload {
+		public static final Type<Sell> TYPE = new Type<>(CMSJ_economy.id("shop_sell"));
+		public static final StreamCodec<RegistryFriendlyByteBuf, Sell> CODEC =
+				CustomPacketPayload.codec(Sell::write, Sell::read);
+
+		private void write(RegistryFriendlyByteBuf buf) {
+			buf.writeBlockPos(pos);
+			buf.writeUtf(itemId, 256);
+			buf.writeVarInt(amount);
+		}
+
+		private static Sell read(RegistryFriendlyByteBuf buf) {
+			return new Sell(buf.readBlockPos(), buf.readUtf(256), buf.readVarInt());
+		}
+
+		@Override
+		public Type<Sell> type() {
 			return TYPE;
 		}
 	}

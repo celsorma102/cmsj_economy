@@ -54,13 +54,12 @@ public final class AuctionEngine {
 	/** Itens que vão a leilão, com o valor de referência (centavos) e o peso no sorteio. */
 	private static final List<Lot> LOTS = List.of(
 			book(Enchantments.MENDING, 1, 40_000, 10),
-			item(Items.ELYTRA, 250_000, 4),
 			item(Items.TOTEM_OF_UNDYING, 60_000, 8),
 			item(Items.ENCHANTED_GOLDEN_APPLE, 80_000, 6),
 			item(Items.NETHER_STAR, 150_000, 4),
 			item(Items.HEART_OF_THE_SEA, 40_000, 6),
 			item(Items.TRIDENT, 50_000, 6),
-			item(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 60_000, 5),
+			item(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 120_000, 5),
 			item(Items.DRAGON_HEAD, 50_000, 3),
 			item(Items.SNIFFER_EGG, 30_000, 4),
 			item(Items.MUSIC_DISC_PIGSTEP, 25_000, 4),
@@ -121,12 +120,14 @@ public final class AuctionEngine {
 	/** Abre um leilão (também usado pelo comando de admin). */
 	public static AuctionData.Auction start(MinecraftServer server, AuctionData data) {
 		// Sorteia o item; evita repetir um que já está em leilão.
-		int total = LOTS.stream().mapToInt(Lot::weight).sum();
-		Lot lot = LOTS.getFirst();
+		// Itens "só venda" também não vão a leilão.
+		List<Lot> lots = LOTS.stream().filter(l -> !MarketCatalog.isSellOnly(l.stack().apply(server).getItem())).toList();
+		int total = lots.stream().mapToInt(Lot::weight).sum();
+		Lot lot = lots.getFirst();
 		ItemStack stack = ItemStack.EMPTY;
 		for (int attempt = 0; attempt < 10; attempt++) {
 			int roll = RANDOM.nextInt(total);
-			for (Lot l : LOTS) {
+			for (Lot l : lots) {
 				roll -= l.weight();
 				if (roll < 0) {
 					lot = l;

@@ -7,10 +7,6 @@ package com.cmsj.market;
  * baixa por {@code 1/f}. O total de {@code n} unidades é a soma de uma progressão geométrica.
  */
 public final class MarketMath {
-	/** Limites do quanto o preço pode se afastar do preço base. */
-	public static final double MIN_MULTIPLIER = 0.25;
-	public static final double MAX_MULTIPLIER = 4.0;
-
 	private MarketMath() {
 	}
 

@@ -82,12 +82,12 @@ public final class MarketPayloads {
 	/**
 	 * Um item do mercado como a tela precisa dele. Preços em centavos. {@code hoursListed} é há quantas
 	 * horas o item está à venda, ou {@code -1} se ele não está à venda agora (ainda pode ser vendido).
-	 * {@code midPrice}: preço justo de agora (o histórico guarda esse preço). {@code buyPremium}: ágio de
-	 * progressão que este jogador paga. {@code upcoming}: chega na próxima troca (só com a prévia da carreira).
+	 * {@code midPrice}: preço justo de agora (o histórico guarda esse preço). {@code sellOnly}: item de
+	 * progressão, que o mercado nunca vende. {@code upcoming}: chega na próxima troca (só com a prévia da carreira).
 	 */
 	public record ItemRow(String id, int category, long basePrice, double buyPrice, double sellPrice,
 			double unitFactor, double eventEffect, int boughtToday, int soldToday, int hoursListed, float[] history,
-			double buyPremium, double midPrice, boolean upcoming) {
+			boolean sellOnly, double midPrice, boolean upcoming) {
 		public boolean forSale() {
 			return hoursListed >= 0;
 		}
@@ -107,7 +107,7 @@ public final class MarketPayloads {
 			for (float f : history) {
 				buf.writeFloat(f);
 			}
-			buf.writeDouble(buyPremium);
+			buf.writeBoolean(sellOnly);
 			buf.writeDouble(midPrice);
 			buf.writeBoolean(upcoming);
 		}
@@ -128,7 +128,7 @@ public final class MarketPayloads {
 			for (int i = 0; i < n; i++) {
 				history[i] = buf.readFloat();
 			}
-			return new ItemRow(id, category, base, buy, sell, factor, event, bought, sold, listed, history, buf.readDouble(),
+			return new ItemRow(id, category, base, buy, sell, factor, event, bought, sold, listed, history, buf.readBoolean(),
 					buf.readDouble(), buf.readBoolean());
 		}
 	}

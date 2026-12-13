@@ -36,13 +36,13 @@ public final class CareerLevels {
 			new Reward(5, "Mais contratos", "+1 contrato ativo ao mesmo tempo.", 0),
 			new Reward(6, "Bônus de comerciante", "Recebe $10.", 1000),
 			new Reward(7, "Segunda loja", "Até 2 baús de loja.", 0),
-			new Reward(8, "Contatos no Nether", "Ágio dos itens de progressão 25% menor.", 0),
+			new Reward(8, "Contatos no Nether", "Itens de progressão vendem por +3% no mercado.", 0),
 			new Reward(9, "Mais ordens", "Até 6 ordens de compra.", 0),
 			new Reward(10, "Caravanas", "Pedidos grandes de caravanas no quadro, com recompensa alta.", 0),
 			new Reward(11, "Bônus de atacadista", "Recebe $30.", 3000),
 			new Reward(12, "Bom de negócio", "Vendas no mercado rendem +3%.", 0),
 			new Reward(13, "Terceira loja", "Até 3 baús e +1 cliente por hora em cada loja.", 0),
-			new Reward(14, "Fornecedor de confiança", "Ágio dos itens de progressão 50% menor.", 0),
+			new Reward(14, "Fornecedor de confiança", "Itens de progressão vendem por +5% no mercado.", 0),
 			new Reward(15, "Informante", "Veja na vitrine o que chega na próxima troca.", 0),
 			new Reward(16, "Bônus de mercador", "Recebe $100.", 10000),
 			new Reward(17, "Agenda cheia", "+2 contratos ativos no total.", 0),
@@ -54,7 +54,7 @@ public final class CareerLevels {
 			new Reward(23, "Freguesia fiel", "+2 clientes por hora em cada loja.", 0),
 			new Reward(24, "Quinta loja", "Até 5 baús de loja.", 0),
 			new Reward(25, "Lábia", "Vendas no mercado rendem +8%.", 0),
-			new Reward(26, "Rotas do Nether", "Ágio dos itens de progressão 65% menor.", 0),
+			new Reward(26, "Rotas do Nether", "Itens de progressão vendem por +7% no mercado.", 0),
 			new Reward(27, "Bônus de entreposto", "Recebe $400.", 40000),
 			new Reward(28, "Escritório", "+3 contratos ativos no total.", 0),
 			new Reward(29, "Ordens longas", "Ordens de compra valem 120h em vez de 72h.", 0),
@@ -63,7 +63,7 @@ public final class CareerLevels {
 			new Reward(32, "Negociante nato", "Vendas no mercado rendem +10%.", 0),
 			new Reward(33, "Bônus de guilda", "Recebe $800.", 80000),
 			new Reward(34, "Vitrine famosa", "+3 clientes por hora em cada loja.", 0),
-			new Reward(35, "Monopólio do Nether", "Ágio dos itens de progressão 80% menor.", 0),
+			new Reward(35, "Monopólio do Nether", "Itens de progressão vendem por +9% no mercado.", 0),
 			new Reward(36, "Corretora", "Até 12 ordens de compra.", 0),
 			new Reward(37, "Bônus de banqueiro", "Recebe $1.000.", 100000),
 			new Reward(38, "Sétima loja", "Até 7 baús de loja.", 0),
@@ -73,7 +73,7 @@ public final class CareerLevels {
 			new Reward(42, "Clientela da região", "+4 clientes por hora em cada loja.", 0),
 			new Reward(43, "Caravanas ricas", "Caravanas pagam 25% a mais.", 0),
 			new Reward(44, "Império de lojas", "Até 8 baús de loja.", 0),
-			new Reward(45, "Livre comércio", "Sem ágio nos itens de progressão.", 0),
+			new Reward(45, "Livre comércio", "Itens de progressão vendem por +12% no mercado.", 0),
 			new Reward(46, "Bônus de financista", "Recebe $3.000.", 300000),
 			new Reward(47, "Mestre negociador", "Vendas no mercado rendem +13%.", 0),
 			new Reward(48, "Bolsa de valores", "Até 15 ordens de compra.", 0),
@@ -183,9 +183,9 @@ public final class CareerLevels {
 		return level >= 39 ? 4 : level >= 28 ? 3 : level >= 17 ? 2 : level >= 5 ? 1 : 0;
 	}
 
-	/** Quanto do ágio de progressão some (0.5 = metade). */
-	public static double premiumReduction(int level) {
-		return level >= 45 ? 1.0 : level >= 35 ? 0.8 : level >= 26 ? 0.65 : level >= 14 ? 0.5 : level >= 8 ? 0.25 : 0.0;
+	/** Bônus a mais ao vender itens de progressão no mercado (0.03 = +3%). */
+	public static double progressionBonus(int level) {
+		return level >= 45 ? 0.12 : level >= 35 ? 0.09 : level >= 26 ? 0.07 : level >= 14 ? 0.05 : level >= 8 ? 0.03 : 0.0;
 	}
 
 	/** Bônus nas vendas do mercado (0.03 = +3%). */

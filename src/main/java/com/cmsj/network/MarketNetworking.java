@@ -163,7 +163,7 @@ public final class MarketNetworking {
 			items.add(new MarketPayloads.ItemRow(entry.id(), entry.category().ordinal(), entry.basePrice(),
 					MarketEngine.buyPriceFor(player, data, entry), MarketEngine.sellPriceFor(player, data, entry),
 					entry.unitFactor(), MarketEngine.eventEffect(data, entry), state.boughtToday, state.soldToday,
-					hoursListed, history, CareerEngine.premiumFor(server, player.getUUID(), entry),
+					hoursListed, history, entry.sellOnly(),
 					MarketEngine.midPrice(data, entry), preview && arrived == null && data.upcoming.contains(entry.id())));
 		}
 

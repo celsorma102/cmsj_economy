@@ -63,6 +63,67 @@ public class LandData extends SavedData {
 		}
 	}
 
+	/** Melhoria comprada para uma propriedade (terrenos encostados), presa a um dos terrenos dela. Ver {@link LandUpgrades}. */
+	public static final class Upgrade {
+		static final Codec<Upgrade> CODEC = RecordCodecBuilder.create(i -> i.group(
+				UUIDUtil.STRING_CODEC.fieldOf("owner").forGetter(u -> u.owner),
+				Codec.STRING.fieldOf("dimension").forGetter(u -> u.dimension),
+				Codec.INT.fieldOf("x").forGetter(u -> u.x),
+				Codec.INT.fieldOf("z").forGetter(u -> u.z),
+				Codec.STRING.fieldOf("type").forGetter(u -> u.type),
+				Codec.LONG.optionalFieldOf("paid", 0L).forGetter(u -> u.paid),
+				Codec.BOOL.optionalFieldOf("enabled", true).forGetter(u -> u.enabled),
+				Codec.STRING.optionalFieldOf("text", "").forGetter(u -> u.text),
+				Codec.DOUBLE.listOf().optionalFieldOf("point", List.of()).forGetter(u -> u.placed
+						? List.of(u.px, u.py, u.pz, (double) u.yaw) : List.of())
+		).apply(i, Upgrade::load));
+
+		public final UUID owner;
+		public final String dimension;
+		/** Terreno âncora. */
+		public int x;
+		public int z;
+		public final String type;
+		public final long paid;
+		public boolean enabled = true;
+		/** Boas-vindas: a mensagem. */
+		public String text = "";
+		/** Ponto de viagem: onde se chega. */
+		public boolean placed;
+		public double px;
+		public double py;
+		public double pz;
+		public float yaw;
+
+		public Upgrade(UUID owner, String dimension, int x, int z, String type, long paid) {
+			this.owner = owner;
+			this.dimension = dimension;
+			this.x = x;
+			this.z = z;
+			this.type = type;
+			this.paid = paid;
+		}
+
+		private static Upgrade load(UUID owner, String dimension, int x, int z, String type, long paid, boolean enabled,
+				String text, List<Double> point) {
+			Upgrade up = new Upgrade(owner, dimension, x, z, type, paid);
+			up.enabled = enabled;
+			up.text = text;
+			if (point.size() == 4) {
+				up.placed = true;
+				up.px = point.get(0);
+				up.py = point.get(1);
+				up.pz = point.get(2);
+				up.yaw = point.get(3).floatValue();
+			}
+			return up;
+		}
+
+		boolean at(Plot plot) {
+			return plot.x == x && plot.z == z && plot.dimension.equals(dimension) && plot.owner.equals(owner);
+		}
+	}
+
 	/** Dados de quem tem terreno: IPTU e amigos. */
 	public static final class Owner {
 		static final Codec<Owner> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -92,7 +153,8 @@ public class LandData extends SavedData {
 	private static final Codec<LandData> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Plot.CODEC.listOf().optionalFieldOf("plots", List.of()).forGetter(d -> new ArrayList<>(d.plots.values())),
 			Codec.unboundedMap(UUIDUtil.STRING_CODEC, Owner.CODEC).optionalFieldOf("owners", Map.of()).forGetter(d -> d.owners),
-			UUIDUtil.STRING_CODEC.listOf().optionalFieldOf("show_borders", List.of()).forGetter(d -> List.copyOf(d.showBorders))
+			UUIDUtil.STRING_CODEC.listOf().optionalFieldOf("show_borders", List.of()).forGetter(d -> List.copyOf(d.showBorders)),
+			Upgrade.CODEC.listOf().optionalFieldOf("upgrades", List.of()).forGetter(d -> d.upgrades)
 	).apply(i, LandData::new));
 
 	public static final SavedDataType<LandData> TYPE = new SavedDataType<>(
@@ -108,11 +170,17 @@ public class LandData extends SavedData {
 	/** Jogadores que ligaram a borda de partículas (desligada por padrão). */
 	public final java.util.Set<UUID> showBorders;
 
+	/** Melhorias das propriedades. */
+	final List<Upgrade> upgrades;
+	/** "terreno|tipo" → melhoria ligada; refeito depois de qualquer mudança. */
+	transient Map<String, Upgrade> activeCache;
+
 	public LandData() {
-		this(List.of(), Map.of(), List.of());
+		this(List.of(), Map.of(), List.of(), List.of());
 	}
 
-	private LandData(List<Plot> plots, Map<UUID, Owner> owners, List<UUID> showBorders) {
+	private LandData(List<Plot> plots, Map<UUID, Owner> owners, List<UUID> showBorders, List<Upgrade> upgrades) {
+		this.upgrades = new ArrayList<>(upgrades);
 		this.showBorders = new java.util.HashSet<>(showBorders);
 		for (Plot plot : plots) {
 			this.plots.put(plot.key(), plot);
@@ -164,15 +232,16 @@ public class LandData extends SavedData {
 
 	void add(Plot plot) {
 		plots.put(plot.key(), plot);
-		setDirty();
+		markDirty();
 	}
 
 	void remove(Plot plot) {
 		plots.remove(plot.key());
-		setDirty();
+		markDirty();
 	}
 
 	public void markDirty() {
+		activeCache = null;
 		setDirty();
 	}
 }

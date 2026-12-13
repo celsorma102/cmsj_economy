@@ -55,9 +55,16 @@ Receita do Caixa
   voltam ao normal. Itens baratos são líquidos; itens caros reagem mais rápido.
 - **Tempo do mercado = tempo do mundo.** Cada hora do relógio do jogo é uma hora de mercado. Se todos dormem
   e a noite é pulada, essas horas também passam: preços, juros, aluguéis, IPTU e eventos andam junto.
+  A hora é a mesma do jogo: 00h é a meia-noite, 06h o nascer do sol e 12h o meio-dia. Com o ciclo do dia parado,
+  o mercado continua andando e se acerta quando o ciclo volta.
 - **Diferença entre compra e venda (spread).** Não dá para lucrar comprando e revendendo na hora.
-- **Itens de progressão** (obsidiana, vara de blaze, diamante...) custam bem mais para comprar do que rendem
-  ao vender. Assim o mercado não pula etapas do jogo.
+- **Itens que levam direto ao fim de jogo** só podem ser vendidos: obsidiana, vara de blaze, pérola do End,
+  baú do End, casca de shulker, estrela do Nether, sinalizador, totem, maça e maçã dourada encantada. Não
+  aparecem na vitrine, nas ordens, nas ofertas encantadas nem nos leilões. Lojas de jogadores podem vendê-los.
+- **Itens de diamante e netherite** são caros para comprar, e a venda rende cerca de 20% do preço de compra.
+- **Itens de outras dimensões** (quartzo, pedra luminosa, fungo do Nether...) custam de 20 a 100 vezes o preço
+  de venda. Compensa mais ir buscar.
+- **Farms têm limite.** Vender o mesmo item sem parar derruba a venda até 5% do normal; ela se recupera em dias.
 - **Vitrine rotativa.** Nem tudo está à venda o tempo todo, e a cada 6 horas alguns itens saem e outros chegam.
 - **Eventos de mercado.** Escassez de madeira, corrida do ouro, greve dos mineiros, febre do diamante e outros
   mexem nos preços de uma categoria por alguns dias.
@@ -130,6 +137,19 @@ do baú. Para fechar a loja, abra o baú e use **Fechar loja** no painel do dono
 - **Indicador automático.** Um letreiro flutuante mostra o dono e o item em destaque.
 - **Ranking semanal de lojistas.** Os 3 que mais faturam na semana ganham prêmios, e o 1º ganha uma conquista.
 
+### Melhorias da loja
+
+No painel do dono, a aba **Melhorias** vende três itens. Cada um é pago uma vez por loja e tem um botão de
+ligar e desligar. Fechar a loja devolve 50% do que foi pago.
+
+- **Depósito ($2.500).** Clique em **Escolher** e depois no baú (até 8 blocos da loja). Ele repõe a loja a cada
+  hora e depois de cada venda a jogadores, até 2 pilhas de cada item. Fica trancado e protegido como a loja.
+- **Fachada ($500).** Sete estilos de cor e enfeite para o letreiro.
+- **Balcão de compras ($6.000).** A loja compra itens de outros jogadores. Você define item, preço e quantidade,
+  em até 6 ofertas, e se a loja **revende** ou **guarda** o que comprar. O dinheiro sai da sua conta; numa loja de
+  empresa, sai do caixa, com teto de 3x o preço justo, e o balcão para enquanto houver empréstimo. O dono e os
+  membros da empresa não vendem para a própria loja.
+
 ## Terrenos
 
 Na aba **Terras** do mercado, um mapa mostra os chunks em volta de você. Clique em um chunk livre e compre.
@@ -151,6 +171,15 @@ Cada terreno é o chunk inteiro, do fundo do mundo até o céu. Tudo é feito pe
   recebe a devolução normal.
 - **Borda.** Ligando o botão **Bordas** da aba Mapa (vem desligado), uma cerca de partículas marca a divisa
   dos terrenos a até 14 blocos de você: verde no seu, azul no de amigo, vermelho no de outro.
+- **Melhorias.** Terrenos encostados (lado a lado) do mesmo dono formam uma **propriedade** e pagam cada melhoria
+  uma vez só. Um terreno separado é outra propriedade e paga de novo. Todas têm botão de ligar e desligar:
+  - **Iluminação ($2.000).** Monstros não nascem ali, nem no escuro. Geradores continuam funcionando.
+  - **Boas-vindas ($500).** Uma mensagem sua, de até 40 letras, para quem entra.
+  - **Ponto de viagem ($10.000).** Perto de qualquer Caixa, a aba **Viagens** leva você, seus amigos e membros da
+    empresa do terreno até o ponto. Cada viagem custa $20, mais $1 a cada 100 blocos ou $100 para mudar de
+    dimensão. Não funciona em combate.
+  - Vender o último terreno da propriedade devolve 50% das melhorias. Se você vender só uma parte, elas ficam com
+    o resto.
 - Ao entrar no terreno de alguém, a barra de ação mostra de quem é.
 
 ## Empresas

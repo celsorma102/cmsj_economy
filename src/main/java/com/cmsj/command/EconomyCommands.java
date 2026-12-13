@@ -155,7 +155,8 @@ public final class EconomyCommands {
 		}
 		ctx.getSource().sendSuccess(() -> Component.literal(id + ": " + entry.category().name().toLowerCase(java.util.Locale.ROOT)
 				+ Lang.t(" • base ", " • base ") + Economy.format(entry.basePrice())
-				+ (entry.buyPremium() != 1.0 ? " • buy_premium " + entry.buyPremium() : "")), false);
+				+ (entry.buyPremium() != 1.0 ? " • buy_premium " + entry.buyPremium() : "")
+				+ (entry.sellOnly() ? " • sell_only" : "")), false);
 		return 1;
 	}
 

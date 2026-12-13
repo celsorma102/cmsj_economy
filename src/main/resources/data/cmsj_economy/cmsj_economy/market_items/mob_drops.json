@@ -13,12 +13,12 @@
     "minecraft:prismarine_shard": 60,
     "minecraft:glow_ink_sac": 80,
     "minecraft:slime_ball": 100,
-    "minecraft:magma_cream": {"price": 200, "buy_premium": 3.0},
-    "minecraft:ender_pearl": {"price": 400, "buy_premium": 5.0},
+    "minecraft:magma_cream": {"price": 200, "buy_premium": 60.0},
+    "minecraft:ender_pearl": {"price": 400, "sell_only": true},
     "minecraft:phantom_membrane": 500,
-    "minecraft:blaze_rod": {"price": 600, "buy_premium": 6.0},
-    "minecraft:ghast_tear": {"price": 1500, "buy_premium": 3.0},
-    "minecraft:shulker_shell": {"price": 6000, "buy_premium": 2.5},
-    "minecraft:nether_star": {"price": 150000, "buy_premium": 2.0}
+    "minecraft:blaze_rod": {"price": 600, "sell_only": true},
+    "minecraft:ghast_tear": {"price": 1500, "buy_premium": 60.0},
+    "minecraft:shulker_shell": {"price": 6000, "sell_only": true},
+    "minecraft:nether_star": {"price": 150000, "sell_only": true}
   }
 }

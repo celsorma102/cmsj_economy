@@ -52,6 +52,8 @@ public final class ShopService {
 				Lang.run(context.player(), () -> create(context.player(), payload.pos())));
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Buy.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> buy(context.player(), payload)));
+		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Sell.TYPE, (payload, context) ->
+				Lang.run(context.player(), () -> sell(context.player(), payload)));
 	}
 
 	// ------------------------------------------------------------------ dono
@@ -77,10 +79,10 @@ public final class ShopService {
 					shop.itemMargins.containsKey(entry.id()) ? shop.marginIndexFor(entry.id()) : -1,
 					CareerEngine.customerCap(net.minecraft.core.registries.BuiltInRegistries.ITEM
 							.getValue(net.minecraft.resources.Identifier.parse(entry.id())).getDefaultMaxStackSize()),
-					MarketEngine.buyPrice(market, entry), MarketEngine.sellPrice(market, entry)));
+					entry.sellOnly() ? 0 : MarketEngine.buyPrice(market, entry), MarketEngine.sellPrice(market, entry)));
 		}
 		long today = shop.history.stream().mapToLong(Long::longValue).sum();
-		int status = hasStock(container) ? 0 : 1;
+		int status = hasStock(shop, container) ? 0 : 1;
 		int careerLevel = found.profile().level();
 		List<ShopRanking.Row> ranking = ShopRanking.current(level.getServer());
 		com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(level.getServer(), found.owner(), shop);
@@ -96,8 +98,20 @@ public final class ShopService {
 				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::revenue).toList(),
 				com.cmsj.news.NewsEngine.adBonus(level.getServer(), shop.id),
 				firm == null ? "" : firm.name, firm == null ? "" : firm.specialty, com.cmsj.firm.FirmEngine.customerBonus(firm),
-				firm == null ? "" : firm.subSpecialty);
+				firm == null ? "" : firm.subSpecialty, upgrades(level, shop));
 		ServerPlayNetworking.send(player, panel);
+	}
+
+	private static ShopPayloads.Upgrades upgrades(ServerLevel level, CareerData.Shop shop) {
+		ShopUpgrades.Type[] types = ShopUpgrades.Type.values();
+		byte[] states = new byte[types.length];
+		for (int i = 0; i < types.length; i++) {
+			states[i] = (byte) (!shop.perks.owns(types[i]) ? 0 : shop.perks.active(types[i]) ? 1 : 2);
+		}
+		BlockPos storage = shop.perks.storage;
+		int link = storage == null ? 0 : CareerEngine.containerAt(level, storage) == null ? 2 : 1;
+		return new ShopPayloads.Upgrades(states, link, storage == null ? BlockPos.ZERO : storage, shop.perks.style,
+				shop.perks.offers.stream().map(o -> new ShopPayloads.OfferEdit(o.itemId, o.price, o.left, o.keep)).toList());
 	}
 
 	private static void command(ServerPlayer player, ShopPayloads.Command payload) {
@@ -126,6 +140,7 @@ public final class ShopService {
 				}
 				found.profile().shops.remove(shop);
 				ShopGuard.removeLabel(level, shop);
+				ShopUpgrades.onClosed(level.getServer(), found.owner(), shop);
 				CareerEngine.data(level.getServer()).markDirty();
 				player.closeContainer();
 				player.sendSystemMessage(Component.literal(Lang.tr("Loja fechada. Os itens continuam no baú."))
@@ -133,12 +148,18 @@ public final class ShopService {
 				return;
 			}
 			default -> {
-				return;
+				if (!ShopUpgrades.command(player, found, payload)) {
+					return;
+				}
 			}
 		}
 		CareerEngine.data(level.getServer()).markDirty();
-		Container container = CareerEngine.containerAt(level, shop.pos);
+		Container container = !shop.dimension.equals(level.dimension().identifier().toString()) ? null
+				: CareerEngine.containerAt(level, shop.pos);
 		if (container != null) {
+			if (payload.op() == ShopPayloads.OP_UPGRADE_TOGGLE || payload.op() == ShopPayloads.OP_OFFER_SET) {
+				ShopUpgrades.restock(level, shop, container);
+			}
 			ShopGuard.updateLabel(level, shop, container);
 			sendPanel(player, level, found, container);
 		}
@@ -163,7 +184,7 @@ public final class ShopService {
 		}
 	}
 
-	private static ShopGuard.Found byId(ServerPlayer player, int id) {
+	static ShopGuard.Found byId(ServerPlayer player, int id) {
 		for (var entry : CareerEngine.data(player.level().getServer()).profiles.entrySet()) {
 			for (CareerData.Shop shop : entry.getValue().shops) {
 				if (shop.id == id) {
@@ -174,10 +195,10 @@ public final class ShopService {
 		return null;
 	}
 
-	private static boolean hasStock(Container container) {
+	private static boolean hasStock(CareerData.Shop shop, Container container) {
 		for (int slot = 0; slot < container.getContainerSize(); slot++) {
 			ItemStack stack = container.getItem(slot);
-			if (sellable(stack)) {
+			if (sells(shop, stack)) {
 				return true;
 			}
 		}
@@ -188,6 +209,11 @@ public final class ShopService {
 	public static boolean sellable(ItemStack stack) {
 		return !stack.isEmpty() && MarketEngine.isSellable(stack, stack.getItem())
 				&& MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()) != null;
+	}
+
+	/** {@link #sellable} e não marcado como "guardar" no balcão dessa loja. */
+	public static boolean sells(CareerData.Shop shop, ItemStack stack) {
+		return sellable(stack) && !shop.perks.keeps(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 	}
 
 	// ------------------------------------------------------------------ outros jogadores
@@ -202,12 +228,13 @@ public final class ShopService {
 		Container container = CareerEngine.containerAt(level, shop.pos);
 		List<ShopPayloads.BuyRow> rows = new ArrayList<>();
 		int marginPercent = CareerLevels.SHOP_MARGINS[Math.clamp(shop.margin, 0, CareerLevels.SHOP_MARGINS.length - 1)];
-		if (container != null) {
+		if (container != null && shop.sellToPlayers) {
+			ShopUpgrades.restock(level, shop, container);
 			MarketData market = MarketEngine.data(level.getServer());
 			Map<Item, Integer> stock = new LinkedHashMap<>();
 			for (int slot = 0; slot < container.getContainerSize(); slot++) {
 				ItemStack stack = container.getItem(slot);
-				if (sellable(stack)) {
+				if (sells(shop, stack)) {
 					stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
 				}
 			}
@@ -215,11 +242,27 @@ public final class ShopService {
 				MarketCatalog.Entry entry = MarketCatalog.get(BuiltInRegistries.ITEM.getKey(item).toString());
 				rows.add(new ShopPayloads.BuyRow(new ItemStack(item), count,
 						MarketEngine.midPrice(market, entry) * (1.0 + shop.marginFor(entry.id())),
-						MarketEngine.buyPriceFor(player, market, entry)));
+						entry.sellOnly() ? 0 : MarketEngine.buyPriceFor(player, market, entry)));
 			});
 		}
 		ServerPlayNetworking.send(player, new ShopPayloads.BuyView(open, shop.ownerName, shop.pos, marginPercent,
-				Economy.getBalance(level.getServer(), player.getUUID()), rows, message, kind));
+				Economy.getBalance(level.getServer(), player.getUUID()), rows, message, kind,
+				shop.sellToPlayers, ShopUpgrades.offersFor(player, level, found)));
+	}
+
+	/** Vender ao balcão de compras de uma loja. */
+	private static void sell(ServerPlayer player, ShopPayloads.Sell payload) {
+		double range = com.cmsj.data.EconomySettings.shops().buyRange();
+		if (!(player.level() instanceof ServerLevel level)
+				|| player.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(payload.pos())) > range * range) {
+			return;
+		}
+		ShopGuard.Found found = ShopGuard.find(level, payload.pos());
+		if (found == null) {
+			return;
+		}
+		var result = ShopUpgrades.sellTo(player, level, found, payload.itemId(), payload.amount());
+		sendBuyView(player, level, found, false, result.message(), result.success() ? 1 : 2);
 	}
 
 	private static void buy(ServerPlayer player, ShopPayloads.Buy payload) {
@@ -242,7 +285,7 @@ public final class ShopService {
 		}
 		MarketCatalog.Entry entry = MarketCatalog.get(payload.itemId());
 		Container container = CareerEngine.containerAt(level, shop.pos);
-		if (entry == null || container == null) {
+		if (entry == null || container == null || shop.perks.keeps(entry.id())) {
 			return;
 		}
 		Item item = entry.item();
@@ -304,6 +347,7 @@ public final class ShopService {
 		shop.pendingSold += amount;
 		CareerEngine.onShopSale(level.getServer(), found.owner(), entry, amount, cost);
 		CareerEngine.data(level.getServer()).markDirty();
+		ShopUpgrades.restock(level, shop, container);
 		ShopGuard.updateLabel(level, shop, container);
 
 		ServerPlayer owner = level.getServer().getPlayerList().getPlayer(found.owner());

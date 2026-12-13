@@ -64,6 +64,9 @@ public final class ShopGuard {
 				BlockPos placeAt = level.getBlockState(hit.getBlockPos()).canBeReplaced()
 						? hit.getBlockPos() : hit.getBlockPos().relative(hit.getDirection());
 				Found above = find(serverLevel, placeAt.above());
+				if (above == null) {
+					above = findStorage(serverLevel, placeAt.above());
+				}
 				if (above != null && !canManage(serverPlayer, above)) {
 					Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
 							Lang.t("Não dá para pôr funil embaixo da loja de outro jogador.",
@@ -72,7 +75,25 @@ public final class ShopGuard {
 				}
 			}
 			Found found = find(serverLevel, hit.getBlockPos());
+			// Escolhendo o depósito de uma loja: esse clique aponta o baú.
+			if (!(player.isSecondaryUseActive() && !held.isEmpty())) {
+				boolean[] linked = {false};
+				Lang.run(serverPlayer, () -> linked[0] = ShopUpgrades.tryLink(serverPlayer, serverLevel, hit.getBlockPos()));
+				if (linked[0]) {
+					return InteractionResult.SUCCESS;
+				}
+			}
 			if (found == null) {
+				Found storage = findStorage(serverLevel, hit.getBlockPos());
+				if (storage != null) {
+					if (canManage(serverPlayer, storage) || (player.isSecondaryUseActive() && !held.isEmpty())) {
+						return InteractionResult.PASS; // abre como um baú comum
+					}
+					Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
+							Lang.t("Depósito da loja de " + storage.shop().ownerName + ": baú trancado.",
+									storage.shop().ownerName + "'s shop storage: chest locked.")).withStyle(ChatFormatting.GOLD)));
+					return InteractionResult.FAIL;
+				}
 				// Baú comum que pode virar loja: a tela dele ganha o botão "Transformar em loja".
 				if (!(player.isSecondaryUseActive() && !held.isEmpty())
 						&& level.getBlockState(hit.getBlockPos()).is(com.cmsj.data.ModTags.SHOP_CONTAINERS)
@@ -91,7 +112,7 @@ public final class ShopGuard {
 				Lang.run(serverPlayer, () -> ShopService.openOwner(serverPlayer, serverLevel, found));
 				return InteractionResult.SUCCESS;
 			}
-			if (found.shop().sellToPlayers) {
+			if (found.shop().sellToPlayers || ShopUpgrades.counterOpen(found.shop())) {
 				Lang.run(serverPlayer, () -> ShopService.openBuyer(serverPlayer, serverLevel, found));
 				return InteractionResult.SUCCESS;
 			}
@@ -107,6 +128,21 @@ public final class ShopGuard {
 			}
 			Found found = find(serverLevel, pos);
 			if (found == null) {
+				Found storage = findStorage(serverLevel, pos);
+				if (storage == null) {
+					return true;
+				}
+				if (!canManage(serverPlayer, storage)) {
+					Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
+							Lang.t("Esse baú é o depósito da loja de " + storage.shop().ownerName + ".",
+									"This chest is the storage of " + storage.shop().ownerName + "'s shop.")).withStyle(ChatFormatting.RED)));
+					return false;
+				}
+				storage.shop().perks.storage = null;
+				CareerEngine.data(serverLevel.getServer()).markDirty();
+				Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
+						Lang.t("Depósito desligado da loja. Escolha outro baú no painel dela.",
+								"Storage unlinked from the shop. Pick another chest in its panel.")).withStyle(ChatFormatting.GOLD)));
 				return true;
 			}
 			if (!canManage(serverPlayer, found)) {
@@ -118,6 +154,7 @@ public final class ShopGuard {
 			// O dono (ou um operador) quebrou o baú: a loja fecha.
 			found.profile().shops.remove(found.shop());
 			removeLabel(serverLevel, found.shop());
+			ShopUpgrades.onClosed(serverLevel.getServer(), found.owner(), found.shop());
 			CareerEngine.data(serverLevel.getServer()).markDirty();
 			ServerPlayer owner = serverLevel.getServer().getPlayerList().getPlayer(found.owner());
 			if (owner != null) {
@@ -167,9 +204,9 @@ public final class ShopGuard {
 		return Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(net.minecraft.server.permissions.Permissions.COMMANDS_GAMEMASTER)).test(player.createCommandSourceStack());
 	}
 
-	/** Esse bloco é o baú (ou barril) de uma loja? */
+	/** Esse bloco é o baú (ou barril) de uma loja, ou o depósito de uma? */
 	public static boolean isShopBlock(ServerLevel level, BlockPos pos) {
-		return find(level, pos) != null;
+		return find(level, pos) != null || findStorage(level, pos) != null;
 	}
 
 	/** Loja cujo baú (qualquer metade, se duplo) está nessa posição. */
@@ -181,7 +218,30 @@ public final class ShopGuard {
 		String dimension = level.dimension().identifier().toString();
 		for (var entry : CareerEngine.data(level.getServer()).profiles.entrySet()) {
 			for (CareerData.Shop shop : entry.getValue().shops) {
-				if (shop.pos.equals(canonical) && shop.dimension.equals(dimension)) {
+				if (shop.dimension.equals(dimension) && (shop.pos.equals(canonical)
+						// Um baú posto ao lado pode virar a metade "principal": a loja continua sendo a mesma.
+						|| (shop.pos.distManhattan(canonical) == 1 && CareerEngine.canonicalPos(level, shop.pos).equals(canonical)))) {
+					return new Found(entry.getKey(), entry.getValue(), shop);
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Loja cujo depósito (qualquer metade, se duplo) está nessa posição. Continua trancado com a melhoria desligada. */
+	public static Found findStorage(ServerLevel level, BlockPos pos) {
+		String dimension = null;
+		for (var entry : CareerEngine.data(level.getServer()).profiles.entrySet()) {
+			for (CareerData.Shop shop : entry.getValue().shops) {
+				BlockPos storage = shop.perks.storage;
+				if (storage == null || storage.distManhattan(pos) > 1) {
+					continue;
+				}
+				if (dimension == null) {
+					dimension = level.dimension().identifier().toString();
+				}
+				if (shop.dimension.equals(dimension) && !containerFree(level, pos)
+						&& CareerEngine.canonicalPos(level, storage).equals(CareerEngine.canonicalPos(level, pos))) {
 					return new Found(entry.getKey(), entry.getValue(), shop);
 				}
 			}
@@ -238,7 +298,7 @@ public final class ShopGuard {
 		double bestPrice = 0;
 		for (int slot = 0; slot < container.getContainerSize(); slot++) {
 			ItemStack stack = container.getItem(slot);
-			if (!ShopService.sellable(stack)) {
+			if (!ShopService.sells(shop, stack)) {
 				continue;
 			}
 			String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
@@ -267,6 +327,7 @@ public final class ShopGuard {
 				display.setPos(at.x, at.y, at.z);
 			}
 			display.setText(text);
+			display.setBackgroundColor(shop.perks.currentStyle().background());
 			return;
 		}
 		Display.TextDisplay display = new Display.TextDisplay(net.minecraft.world.entity.EntityTypes.TEXT_DISPLAY, level);
@@ -276,7 +337,7 @@ public final class ShopGuard {
 		display.setBillboardConstraints(Display.BillboardConstraints.CENTER);
 		display.setViewRange(0.35f);
 		display.setLineWidth(200);
-		display.setBackgroundColor(0x55000000);
+		display.setBackgroundColor(shop.perks.currentStyle().background());
 		display.addTag(LABEL_TAG);
 		shop.label = display.getUUID(); // antes de entrar no mundo: o evento de carga confere o UUID
 		level.addFreshEntity(display);
@@ -309,20 +370,23 @@ public final class ShopGuard {
 	private static Component labelText(net.minecraft.server.MinecraftServer server, CareerData.Shop shop, Container container) {
 		var firm = com.cmsj.firm.FirmEngine.get(server, shop.company);
 		String title = firm != null ? firm.name : Lang.t("Loja de " + shop.ownerName, shop.ownerName + "'s Shop");
-		MutableComponent text = Component.literal("$ ").withStyle(ChatFormatting.GREEN)
-				.append(Component.literal(title)
-						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD))
+		ShopUpgrades.Style style = shop.perks.currentStyle();
+		boolean plain = style == ShopUpgrades.STYLES.getFirst();
+		MutableComponent text = Component.empty()
+				.append(Component.literal(style.ornament() + " ").withColor(plain ? 0x55FF55 : style.title()))
+				.append(Component.literal(title).withStyle(ChatFormatting.BOLD).withColor(style.title()))
+				.append(Component.literal(plain ? "" : " " + style.ornament()).withColor(style.title()))
 				.append("\n");
 		// Os três itens à venda com mais estoque.
 		Map<Item, Integer> stock = new LinkedHashMap<>();
 		for (int slot = 0; slot < container.getContainerSize(); slot++) {
 			ItemStack stack = container.getItem(slot);
-			if (!stack.isEmpty() && MarketCatalog.get(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()) != null) {
+			if (ShopService.sells(shop, stack)) {
 				stock.merge(stack.getItem(), stack.getCount(), Integer::sum);
 			}
 		}
 		if (stock.isEmpty()) {
-			return text.append(Component.literal("● " + Lang.t("Sem estoque", "Out of stock")).withStyle(ChatFormatting.GOLD));
+			return counterLine(text.append(Component.literal("● " + Lang.t("Sem estoque", "Out of stock")).withStyle(ChatFormatting.GOLD)), shop);
 		}
 		text.append(shop.sellToPlayers
 				? Component.literal("● " + Lang.t("Aberta", "Open")).withStyle(ChatFormatting.GREEN)
@@ -336,6 +400,21 @@ public final class ShopGuard {
 		if (top.size() > 3) {
 			text.append(Component.literal(" +" + (top.size() - 3)).withStyle(ChatFormatting.GRAY));
 		}
-		return text;
+		return counterLine(text, shop);
+	}
+
+	/** "Compra: ..." com até três itens do balcão, se ele está ligado. */
+	private static Component counterLine(MutableComponent text, CareerData.Shop shop) {
+		if (!ShopUpgrades.counterOpen(shop)) {
+			return text;
+		}
+		List<ShopUpgrades.Offer> offers = shop.perks.offers.stream()
+				.filter(o -> o.left > 0 && MarketCatalog.get(o.itemId) != null).toList();
+		text.append("\n").append(Component.literal(Lang.t("Compra: ", "Buying: ")).withStyle(ChatFormatting.AQUA));
+		for (int i = 0; i < Math.min(3, offers.size()); i++) {
+			text.append(Component.literal(i == 0 ? "" : ", ").withStyle(ChatFormatting.GRAY))
+					.append(new ItemStack(MarketCatalog.get(offers.get(i).itemId).item()).getHoverName().copy().withStyle(ChatFormatting.WHITE));
+		}
+		return offers.size() <= 3 ? text : text.append(Component.literal(" +" + (offers.size() - 3)).withStyle(ChatFormatting.GRAY));
 	}
 }

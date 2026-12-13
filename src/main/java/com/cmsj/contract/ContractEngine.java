@@ -52,8 +52,6 @@ public final class ContractEngine {
 	 */
 	private static final Map<String, Integer> MIN_TIER = Map.ofEntries(
 			Map.entry("minecraft:phantom_membrane", 2),
-			Map.entry("minecraft:name_tag", 3),
-			Map.entry("minecraft:saddle", 3),
 			Map.entry("minecraft:ghast_tear", 3),
 			Map.entry("minecraft:experience_bottle", 3),
 			Map.entry("minecraft:crying_obsidian", 3),

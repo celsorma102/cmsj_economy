@@ -19,7 +19,8 @@ categoria, como `cmsj_economy:ores` e `cmsj_economy:blocks`.
   "category": "ores",
   "items": {
     "minecraft:coal": 60,
-    "minecraft:diamond": { "price": 15000, "buy_premium": 2.0 },
+    "minecraft:diamond": { "price": 12000, "buy_premium": 5.0 },
+    "minecraft:ender_pearl": { "price": 400, "sell_only": true },
     "#c:ingots": { "price": 400 },
     "create:brass_ingot": { "price": 500, "category": "ores" }
   },
@@ -30,8 +31,9 @@ categoria, como `cmsj_economy:ores` e `cmsj_economy:blocks`.
 | Campo | O que faz |
 |---|---|
 | `category` | Categoria padrão do arquivo. Valores: `blocks`, `ores`, `tools`, `combat`, `redstone`, `farming`, `food`, `mob_drops`, `misc`. |
-| `items` | Mapa de item → preço base **em centavos** (`60` = $0,60). Aceita a forma longa com `price`, `buy_premium` e `category`. |
-| `buy_premium` | Multiplicador só no preço de compra (padrão `1.0`). Serve para itens de progressão. |
+| `items` | Mapa de item → preço base **em centavos** (`60` = $0,60). Aceita a forma longa com `price`, `sell_only`, `buy_premium` e `category`. |
+| `sell_only` | `true`: o jogador só pode vender esse item; o mercado nunca o vende (padrão `false`). O mod usa nos itens que levam direto ao fim de jogo. |
+| `buy_premium` | Multiplicador só no preço de compra (padrão `1.0`). Encarece a compra sem proibir. O mod usa em diamante, netherite e itens de outras dimensões. |
 | `#tag` | Coloca todos os itens da tag no mercado com aquele preço. |
 | `remove` | Ids ou `#tags` que saem do mercado. |
 
@@ -71,7 +73,7 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | bank | `dividend_month_days` | 7 | Dias de um "mês" de dividendos |
 | market | `event_chance_per_day` | 0.45 | Chance de evento (escassez, alta) por dia |
 | market | `max_events` | 2 | Eventos ao mesmo tempo |
-| market | `price_min_multiplier` / `price_max_multiplier` | 0.25 / 4.0 | Limites do preço em relação à base |
+| market | `price_min_multiplier` / `price_max_multiplier` | 0.05 / 4.0 | Limites do preço em relação à base. O preço de compra nunca cai abaixo de 25% da base |
 | market | `auction_chance_per_hour` / `max_auctions` | 0.03 / 3 | Leilões |
 | contracts | `board_min` / `board_per_extra_player` / `board_max` | 6 / 2 / 16 | Tamanho do quadro |
 | contracts | `new_contract_chance_per_hour` | 0.35 | Chance de surgir contrato a cada hora |
@@ -92,13 +94,17 @@ Dinheiro é em centavos; taxas são frações (`0.05` = 5%). Os valores padrão 
 | licenses | `price` / `days` | 5000 / 7 | Preço e duração de uma licença |
 | licenses | `sell_bonus` / `max_active` | 0.1 / 2 | Bônus na venda da categoria e licenças ao mesmo tempo |
 | land | `price` / `price_growth` | 15000 / 0.2 | Preço do primeiro chunk e quanto cada chunk a mais encarece (+20% por chunk que já tem) |
-| land | `refund` | 0.5 | Fração do preço devolvida ao vender |
+| land | `refund` | 0.5 | Fração do preço devolvida ao vender o terreno. Vale também para as melhorias de terrenos e lojas |
 | land | `daily_tax` | 200 | IPTU por terreno a cada 24 h com o dono online |
 | land | `max_plots` / `grace_days` | 25 / 3 | Terrenos por jogador e cobranças sem pagar antes de perder um terreno |
 | land | `structure_margin` | 1 | Chunks de folga em volta das estruturas bloqueadas (0 = só o chunk delas) |
 | land | `map_radius` | 7 | Raio do mapa da aba Terras (7 = 15×15 chunks); também é a distância máxima para comprar |
 | land | `protect_explosions` | true | Explosões não quebram blocos de terreno comprado |
 | land | `dimensions` | superfície e Nether | Dimensões onde se compra terreno: `["minecraft:overworld"]` |
+| upgrades | `land_lighting` / `land_welcome` / `land_travel_point` | 200000 / 50000 / 1000000 | Melhorias de terreno, pagas uma vez por propriedade (terrenos encostados) |
+| upgrades | `travel_base` / `travel_per_100_blocks` / `travel_dimension` | 2000 / 100 / 10000 | Preço de cada viagem: base, mais a distância ou, entre dimensões, o valor fixo |
+| upgrades | `shop_storage` / `shop_facade` / `shop_counter` | 250000 / 50000 / 600000 | Melhorias de loja, pagas uma vez por loja |
+| upgrades | `counter_offers` | 6 | Ofertas do balcão de compras (1 a 6) |
 | companies | `price` / `min_career_level` | 50000 / 8 | Custo para abrir uma empresa e nível de carreira exigido |
 | companies | `specialty_bonus` | 0.15 | Receita a mais nos produtos da área principal (vendas a clientes NPC) |
 | companies | `sub_specialty_bonus` | 0.1 | Receita a mais nos produtos da sub-área |

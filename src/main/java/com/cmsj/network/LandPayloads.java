@@ -6,6 +6,7 @@ import com.cmsj.career.ShopGuard;
 import com.cmsj.data.EconomySettings;
 import com.cmsj.land.LandData;
 import com.cmsj.land.LandEngine;
+import com.cmsj.land.LandUpgrades;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -38,7 +39,11 @@ public final class LandPayloads {
 	public static final int FIRM = 6;
 
 	public enum Action {
-		BUY, SELL, PAY_TAX, TRUST, UNTRUST, TOGGLE_BORDERS;
+		BUY, SELL, PAY_TAX, TRUST, UNTRUST, TOGGLE_BORDERS,
+		/** Melhorias: x/z de um terreno da propriedade; {@code text} = "dimensão|tipo" (ou "dimensão|mensagem"). */
+		UPGRADE_BUY, UPGRADE_TOGGLE, WELCOME_TEXT,
+		/** {@code text} = dimensão. */
+		TRAVEL_SET, TRAVEL_GO;
 
 		static Action byOrdinal(int i) {
 			Action[] all = values();
@@ -60,9 +65,20 @@ public final class LandPayloads {
 				case TRUST -> LandEngine.trust(player, payload.text());
 				case UNTRUST -> LandEngine.untrust(player, payload.text());
 				case TOGGLE_BORDERS -> LandEngine.toggleBorders(player);
+				case UPGRADE_BUY -> LandUpgrades.buy(player, part(payload, 0), payload.x(), payload.z(), part(payload, 1));
+				case UPGRADE_TOGGLE -> LandUpgrades.toggle(player, part(payload, 0), payload.x(), payload.z(), part(payload, 1));
+				case WELCOME_TEXT -> LandUpgrades.setText(player, part(payload, 0), payload.x(), payload.z(), part(payload, 1));
+				case TRAVEL_SET -> LandUpgrades.setPoint(player, payload.text(), payload.x(), payload.z());
+				case TRAVEL_GO -> LandUpgrades.travel(player, payload.text(), payload.x(), payload.z());
 			};
 			MarketNetworking.reply(player, result.success(), result.message());
 		}));
+	}
+
+	/** Parte de "dimensão|resto". */
+	private static String part(Request request, int index) {
+		String[] parts = request.text().split("\\|", 2);
+		return index < parts.length ? parts[index] : "";
 	}
 
 	/** Pedido da tela: x/z do chunk; {@code text} é a dimensão (vender), o nome (amigo) ou o UUID (tirar amigo). */
@@ -101,6 +117,50 @@ public final class LandPayloads {
 		}
 	}
 
+	/**
+	 * Uma propriedade (terrenos encostados): x/z de um terreno dela, quantos tem e o estado de cada melhoria na
+	 * ordem de {@link LandUpgrades.Type} (0 não tem, 1 ligada, 2 desligada).
+	 */
+	public record EstateRow(String dimension, int x, int z, int plots, byte[] states, String welcome, boolean pointSet,
+			boolean here) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeUtf(dimension, 128);
+			buf.writeVarInt(x);
+			buf.writeVarInt(z);
+			buf.writeVarInt(plots);
+			buf.writeByteArray(states);
+			buf.writeUtf(welcome, 64);
+			buf.writeBoolean(pointSet);
+			buf.writeBoolean(here);
+		}
+
+		static EstateRow read(RegistryFriendlyByteBuf buf) {
+			return new EstateRow(buf.readUtf(128), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readByteArray(16),
+					buf.readUtf(64), buf.readBoolean(), buf.readBoolean());
+		}
+	}
+
+	/** Um destino de viagem. {@code x}/{@code z}: terreno que identifica o ponto; {@code blockX}/{@code blockZ}: onde chega. */
+	public record TravelRow(String dimension, int x, int z, int blockX, int blockZ, String name, String owner, boolean mine,
+			long price) {
+		void write(RegistryFriendlyByteBuf buf) {
+			buf.writeUtf(dimension, 128);
+			buf.writeVarInt(x);
+			buf.writeVarInt(z);
+			buf.writeVarInt(blockX);
+			buf.writeVarInt(blockZ);
+			buf.writeUtf(name, 64);
+			buf.writeUtf(owner, 64);
+			buf.writeBoolean(mine);
+			buf.writeVarLong(price);
+		}
+
+		static TravelRow read(RegistryFriendlyByteBuf buf) {
+			return new TravelRow(buf.readUtf(128), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+					buf.readUtf(64), buf.readUtf(64), buf.readBoolean(), buf.readVarLong());
+		}
+	}
+
 	public record FriendRow(String uuid, String name) {
 	}
 
@@ -110,10 +170,11 @@ public final class LandPayloads {
 	 */
 	public record LandView(boolean allowed, String dimension, int centerX, int centerZ, int radius, byte[] cells,
 			int[] labels, List<String> names, List<PlotRow> plots, long nextPrice, int hoursToTax, long owed,
-			int overdueDays, List<FriendRow> friends, boolean operator, boolean borders) {
+			int overdueDays, List<FriendRow> friends, boolean operator, boolean borders, List<EstateRow> estates,
+			List<TravelRow> travels, boolean nearCaixa) {
 
 		public static final LandView EMPTY = new LandView(false, "", 0, 0, 0, new byte[1], new int[] {-1}, List.of(),
-				List.of(), 0, 24, 0, 0, List.of(), false, true);
+				List.of(), 0, 24, 0, 0, List.of(), false, true, List.of(), List.of(), false);
 
 		public int cell(int dx, int dz) {
 			return cells[index(dx, dz)];
@@ -155,6 +216,11 @@ public final class LandPayloads {
 			});
 			buf.writeBoolean(operator);
 			buf.writeBoolean(borders);
+			buf.writeVarInt(estates.size());
+			estates.forEach(e -> e.write(buf));
+			buf.writeVarInt(travels.size());
+			travels.forEach(t -> t.write(buf));
+			buf.writeBoolean(nearCaixa);
 		}
 
 		static LandView read(RegistryFriendlyByteBuf buf) {
@@ -190,12 +256,23 @@ public final class LandPayloads {
 			}
 			boolean operator = buf.readBoolean();
 			boolean borders = buf.readBoolean();
+			n = Math.min(buf.readVarInt(), 1000);
+			List<EstateRow> estates = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				estates.add(EstateRow.read(buf));
+			}
+			n = Math.min(buf.readVarInt(), 1000);
+			List<TravelRow> travels = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				travels.add(TravelRow.read(buf));
+			}
+			boolean nearCaixa = buf.readBoolean();
 			int size = radius * 2 + 1;
 			if (cells.length != size * size || labels.length != size * size) {
 				return EMPTY;
 			}
 			return new LandView(allowed, dimension, cx, cz, radius, cells, labels, names, plots, price, hoursToTax, owed,
-					overdue, friends, operator, borders);
+					overdue, friends, operator, borders, estates, travels, nearCaixa);
 		}
 	}
 
@@ -259,9 +336,20 @@ public final class LandPayloads {
 		if (me != null) {
 			me.trusted.forEach((uuid, name) -> friends.add(new FriendRow(uuid.toString(), name)));
 		}
+		List<EstateRow> estates = new ArrayList<>();
+		for (List<LandData.Plot> estate : LandUpgrades.estatesOf(data, player.getUUID())) {
+			estates.add(LandUpgrades.row(data, estate, dimension, center.x(), center.z()));
+		}
+		List<TravelRow> travels = new ArrayList<>();
+		for (LandUpgrades.Destination d : LandUpgrades.destinations(player).stream().limit(200).toList()) {
+			var up = d.upgrade();
+			travels.add(new TravelRow(up.dimension, up.x, up.z, (int) Math.floor(up.px), (int) Math.floor(up.pz), d.name(),
+					d.plot().ownerName, d.plot().owner.equals(player.getUUID()), d.price()));
+		}
 		return new LandView(LandEngine.allowedDimension(level), dimension, center.x(), center.z(), radius, cells, labels,
 				names, plots, LandEngine.nextPrice(server, player.getUUID()), me == null ? 24 : me.hoursToTax,
 				me == null ? 0 : me.owed, me == null ? 0 : me.overdueDays, friends, ShopGuard.isOperator(player),
-				data.showBorders.contains(player.getUUID()));
+				data.showBorders.contains(player.getUUID()), estates, travels,
+				!travels.isEmpty() && LandUpgrades.nearCaixa(player));
 	}
 }

@@ -129,8 +129,16 @@ public final class LandGuard {
 				LandData.Plot plot = LandEngine.plotAt(player.level(), player.blockPosition());
 				var firm = LandEngine.firmOf(server, plot);
 				String area = plot == null ? "" : firm != null ? "firm:" + firm.id : plot.owner.toString();
+				String welcome = plot == null ? "" : LandUpgrades.welcome(LandEngine.data(server), plot);
+				if (!welcome.isEmpty()) {
+					area += "|" + welcome;
+				}
 				String last = LAST_AREA.put(player.getUUID(), area);
 				if (last == null || last.equals(area)) {
+					continue;
+				}
+				if (!welcome.isEmpty()) {
+					player.sendOverlayMessage(LandUpgrades.welcomeLine(welcome, plot, plot.owner.equals(player.getUUID())));
 					continue;
 				}
 				Lang.run(player, () -> player.sendOverlayMessage(plot == null

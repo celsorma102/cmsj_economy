@@ -95,18 +95,18 @@ public final class MarketEngine {
 			new OfferTemplate("minecraft:bow", 300, 8),
 			new OfferTemplate("minecraft:crossbow", 700, 6),
 			new OfferTemplate("minecraft:fishing_rod", 150, 7),
-			new OfferTemplate("minecraft:diamond_sword", 31000, 5),
-			new OfferTemplate("minecraft:diamond_pickaxe", 46000, 5),
-			new OfferTemplate("minecraft:diamond_axe", 46000, 3),
-			new OfferTemplate("minecraft:diamond_shovel", 16000, 4),
-			new OfferTemplate("minecraft:diamond_helmet", 77000, 3),
-			new OfferTemplate("minecraft:diamond_chestplate", 122000, 3),
-			new OfferTemplate("minecraft:diamond_leggings", 107000, 3),
-			new OfferTemplate("minecraft:diamond_boots", 62000, 3),
+			new OfferTemplate("minecraft:diamond_sword", 24800, 5),
+			new OfferTemplate("minecraft:diamond_pickaxe", 36800, 5),
+			new OfferTemplate("minecraft:diamond_axe", 36800, 3),
+			new OfferTemplate("minecraft:diamond_shovel", 12800, 4),
+			new OfferTemplate("minecraft:diamond_helmet", 61600, 3),
+			new OfferTemplate("minecraft:diamond_chestplate", 97600, 3),
+			new OfferTemplate("minecraft:diamond_leggings", 85600, 3),
+			new OfferTemplate("minecraft:diamond_boots", 49600, 3),
 			new OfferTemplate("minecraft:trident", 40000, 2),
 			new OfferTemplate("minecraft:mace", 80000, 1),
-			new OfferTemplate("minecraft:netherite_sword", 285000, 1),
-			new OfferTemplate("minecraft:netherite_pickaxe", 300000, 1)
+			new OfferTemplate("minecraft:netherite_sword", 228000, 1),
+			new OfferTemplate("minecraft:netherite_pickaxe", 240000, 1)
 	);
 
 	private MarketEngine() {
@@ -147,6 +147,13 @@ public final class MarketEngine {
 	 */
 	private static void syncBasePrices(MarketData data) {
 		data.basesChecked = true;
+		// Mundos antigos: tira da vitrine e das ofertas o que virou "só venda".
+		boolean removed = data.available.keySet().removeIf(MarketEngine::isSellOnly);
+		removed |= data.upcoming.removeIf(MarketEngine::isSellOnly);
+		removed |= data.offers.removeIf(offer -> MarketCatalog.isSellOnly(offer.stack.getItem()));
+		if (removed) {
+			data.markDirty();
+		}
 		for (MarketCatalog.Entry entry : MarketCatalog.all()) {
 			MarketData.ItemState state = data.state(entry.id());
 			if (state.base == entry.basePrice()) {
@@ -173,21 +180,43 @@ public final class MarketEngine {
 	private static long lastClock = Long.MIN_VALUE;
 	/** Maior salto de relógio aceito de uma vez (um /time add enorme não vira semanas de mercado). */
 	private static final long MAX_CLOCK_JUMP = 7L * 24 * TICKS_PER_HOUR;
+	private static final int TICKS_PER_DAY = HOURS_PER_DAY * TICKS_PER_HOUR;
+	/** No Minecraft o tick 0 do dia é 06:00; a meia-noite é o tick 18000. */
+	private static final int SUNRISE_TICKS = 6 * TICKS_PER_HOUR;
+	/** Ticks sem o relógio andar até o ciclo do dia ser considerado parado. */
+	private static final int CLOCK_STOPPED_TICKS = 200;
+	private static int stillTicks;
+	/** O mercado andou sozinho (relógio parado) ou acabou de carregar: precisa acertar a hora. */
+	private static boolean needsAlign = true;
 
 	/**
-	 * Chamado a cada tick do servidor. O mercado segue o relógio do mundo: se todos dormem e a noite é
-	 * pulada, as horas puladas também passam no mercado (uma por tick, para não travar o servidor).
-	 * Se o ciclo de dia estiver parado (doDaylightCycle desligado), o mercado anda no ritmo normal.
+	 * Chamado a cada tick do servidor. A hora do mercado é a hora do jogo (00h = meia-noite). Se todos
+	 * dormem e a noite é pulada, as horas puladas também passam no mercado (uma por tick, para não
+	 * travar o servidor). Voltar o relógio (/time set) conta como avançar até aquela hora do dia
+	 * seguinte. Com o ciclo do dia parado, o mercado anda no ritmo normal e se acerta quando ele volta.
 	 */
 	public static void tick(MinecraftServer server) {
 		MarketData data = data(server);
 		long clock = server.overworld().getOverworldClockTime();
-		long elapsed = lastClock == Long.MIN_VALUE ? 1 : clock - lastClock;
+		long elapsed = lastClock == Long.MIN_VALUE ? 0 : clock - lastClock;
+		boolean moved = lastClock == Long.MIN_VALUE || elapsed != 0;
 		lastClock = clock;
-		if (elapsed <= 0) {
-			elapsed = 1; // relógio parado ou voltado para trás (/time set): segue o ritmo normal
+		if (moved) {
+			stillTicks = 0;
+			if (needsAlign) {
+				needsAlign = false;
+				align(data, clock);
+				elapsed = 0;
+			} else if (elapsed < 0) {
+				elapsed = Math.floorMod(elapsed, (long) TICKS_PER_DAY);
+			} else if (elapsed > MAX_CLOCK_JUMP) {
+				elapsed = MAX_CLOCK_JUMP + elapsed % TICKS_PER_DAY; // corta dias inteiros, mantém a hora
+			}
+		} else if (++stillTicks > CLOCK_STOPPED_TICKS) {
+			elapsed = 1;
+			needsAlign = true;
 		}
-		data.hourTicks = (int) Math.min((long) data.hourTicks + Math.min(elapsed, MAX_CLOCK_JUMP), Integer.MAX_VALUE);
+		data.hourTicks = (int) Math.min((long) data.hourTicks + elapsed, Integer.MAX_VALUE);
 		if (data.hourTicks >= TICKS_PER_HOUR) {
 			data.hourTicks -= TICKS_PER_HOUR;
 			advanceHour(server, data, true);
@@ -196,9 +225,32 @@ public final class MarketEngine {
 		}
 	}
 
+	/**
+	 * Acerta a hora do mercado com a do jogo sem simular horas: só muda o relógio, para a frente. Se o
+	 * mercado estiver menos de uma hora adiantado, espera o jogo alcançar em vez de pular um dia.
+	 */
+	private static void align(MarketData data, long clock) {
+		int backlog = Math.max(0, data.hourTicks / TICKS_PER_HOUR); // horas puladas ainda por simular
+		long phase = data.totalHours * TICKS_PER_HOUR + data.hourTicks;
+		long diff = Math.floorMod(clock + SUNRISE_TICKS - phase, (long) TICKS_PER_DAY);
+		if (diff == 0) {
+			return;
+		}
+		if (diff > TICKS_PER_DAY - TICKS_PER_HOUR) {
+			data.hourTicks -= (int) (TICKS_PER_DAY - diff);
+		} else {
+			long shown = phase + diff - (long) backlog * TICKS_PER_HOUR;
+			data.totalHours = Math.floorDiv(shown, (long) TICKS_PER_HOUR);
+			data.hourTicks = (int) Math.floorMod(shown, (long) TICKS_PER_HOUR) + backlog * TICKS_PER_HOUR;
+		}
+		data.markDirty();
+	}
+
 	/** Esquece o relógio ao trocar de mundo (no single player o servidor é recriado). */
 	public static void resetClock() {
 		lastClock = Long.MIN_VALUE;
+		stillTicks = 0;
+		needsAlign = true;
 	}
 
 	/** Mundo novo: simula dois dias de mercado para os gráficos já começarem com histórico. */
@@ -328,7 +380,10 @@ public final class MarketEngine {
 
 	/** Chance, a cada troca, de um item fora do mercado voltar a ser vendido: itens caros são raros. */
 	private static double arriveChance(MarketCatalog.Entry entry) {
-		double base = entry.buyBase(); // itens de progressão também aparecem menos
+		if (entry.sellOnly()) {
+			return 0; // só venda: nunca é vendido pelo mercado
+		}
+		double base = entry.buyBase(); // itens com buy_premium também aparecem menos
 		if (base <= 100) {
 			return 0.33;      // até $1: ~45% do tempo à venda
 		} else if (base <= 1000) {
@@ -344,6 +399,11 @@ public final class MarketEngine {
 	/** Horas até a próxima troca da vitrine (1 a {@link #STOCK_ROTATION_HOURS}). */
 	public static int hoursToRotation(long totalHours) {
 		return STOCK_ROTATION_HOURS - (int) Math.floorMod(totalHours, (long) STOCK_ROTATION_HOURS);
+	}
+
+	private static boolean isSellOnly(String id) {
+		MarketCatalog.Entry entry = MarketCatalog.get(id);
+		return entry != null && entry.sellOnly();
 	}
 
 	public static boolean isAvailable(MarketData data, String id) {
@@ -417,7 +477,7 @@ public final class MarketEngine {
 			List<MarketCatalog.Entry> missing = new ArrayList<>();
 			int count = 0;
 			for (MarketCatalog.Entry entry : MarketCatalog.all()) {
-				if (entry.category() != category) {
+				if (entry.category() != category || entry.sellOnly()) {
 					continue;
 				}
 				if (data.available.containsKey(entry.id())) {
@@ -453,15 +513,25 @@ public final class MarketEngine {
 		return entry.basePrice() * multiplier;
 	}
 
-	public static double buyPrice(MarketData data, MarketCatalog.Entry entry) {
-		return midPrice(data, entry) * (1.0 + entry.category().spread / 2.0) * entry.buyPremium();
+	/**
+	 * Menor preço de compra em relação à base. Farms derrubam a venda até o piso das configurações, mas o
+	 * mercado não vende tão barato: senão valeria a pena estocar na baixa e revender na alta.
+	 */
+	private static final double MIN_BUY_MULTIPLIER = 0.25;
+
+	private static double buyMid(MarketData data, MarketCatalog.Entry entry) {
+		return Math.max(midPrice(data, entry), entry.basePrice() * MIN_BUY_MULTIPLIER);
 	}
 
-	/** Preço de compra para o jogador: ágio de progressão com o desconto da carreira e desconto de reputação. */
+	public static double buyPrice(MarketData data, MarketCatalog.Entry entry) {
+		return buyMid(data, entry) * (1.0 + entry.category().spread / 2.0) * entry.buyPremium();
+	}
+
+	/** Preço de compra para o jogador, com o desconto de reputação. */
 	public static double buyPriceFor(ServerPlayer player, MarketData data, MarketCatalog.Entry entry) {
 		MinecraftServer server = player.level().getServer();
-		double price = midPrice(data, entry) * (1.0 + entry.category().spread / 2.0)
-				* CareerEngine.premiumFor(server, player.getUUID(), entry)
+		double price = buyMid(data, entry) * (1.0 + entry.category().spread / 2.0)
+				* entry.buyPremium()
 				* (1.0 - ContractEngine.discount(server, player.getUUID()))
 				* com.cmsj.data.SeasonalEvents.buyMultiplier(data.totalHours, entry);
 		// Descontos somados (evento, reputação) nunca deixam comprar abaixo do que o item rende na venda.
@@ -475,6 +545,7 @@ public final class MarketEngine {
 	public static double sellPriceFor(ServerPlayer player, MarketData data, MarketCatalog.Entry entry) {
 		MinecraftServer server = player.level().getServer();
 		return sellPrice(data, entry) * (1.0 + CareerEngine.sellBonus(server, player.getUUID())
+				+ (entry.progression() ? CareerEngine.progressionBonus(server, player.getUUID()) : 0)
 				+ com.cmsj.bank.BankProducts.licenseBonus(server, player.getUUID(), entry.category()))
 				* com.cmsj.data.SeasonalEvents.sellMultiplier(data.totalHours, entry);
 	}
@@ -524,6 +595,10 @@ public final class MarketEngine {
 		MarketCatalog.Entry entry = MarketCatalog.get(id);
 		if (entry == null) {
 			return TradeResult.fail(Lang.tr("Item não negociável."));
+		}
+		if (entry.sellOnly()) {
+			return TradeResult.fail(Lang.t("Item de progressão: o mercado só compra, não vende.",
+					"Progression item: the market only buys it, never sells it."));
 		}
 		if (!isAvailable(data(server), id)) {
 			return TradeResult.fail(Lang.tr("Esse item saiu do mercado. Volte em outra hora!"));
@@ -625,10 +700,15 @@ public final class MarketEngine {
 	// ------------------------------------------------------------------ ofertas encantadas
 
 	public static MarketData.Offer spawnOffer(MinecraftServer server, MarketData data, boolean notify) {
-		int totalWeight = OFFER_TEMPLATES.stream().mapToInt(OfferTemplate::weight).sum();
+		// Itens "só venda" (ex.: maça) não entram.
+		List<OfferTemplate> templates = OFFER_TEMPLATES.stream().filter(t -> !isSellOnly(t.id())).toList();
+		if (templates.isEmpty()) {
+			return null;
+		}
+		int totalWeight = templates.stream().mapToInt(OfferTemplate::weight).sum();
 		int roll = RANDOM.nextInt(totalWeight);
-		OfferTemplate template = OFFER_TEMPLATES.getFirst();
-		for (OfferTemplate candidate : OFFER_TEMPLATES) {
+		OfferTemplate template = templates.getFirst();
+		for (OfferTemplate candidate : templates) {
 			roll -= candidate.weight();
 			if (roll < 0) {
 				template = candidate;
@@ -656,7 +736,7 @@ public final class MarketEngine {
 			int max = e.getKey().value().getMaxLevel();
 			enchantValue += 1.0 + 0.8 * lvl + (lvl >= max ? 1.0 : 0.0);
 		}
-		// Ofertas de itens de progressão (diamante, netherite...) seguem o mesmo ágio da vitrine.
+		// Itens com buy_premium seguem o mesmo ágio da vitrine.
 		MarketCatalog.Entry catalog = MarketCatalog.get(template.id());
 		double premium = catalog == null ? 1.0 : catalog.buyPremium();
 		double price = (template.basePrice() * premium * (1.3 + 0.12 * enchantValue) + OFFER_PRICE_PER_ENCHANT * enchantValue)

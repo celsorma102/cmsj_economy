@@ -17,6 +17,6 @@
     "minecraft:cake": 300,
     "minecraft:golden_carrot": 700,
     "minecraft:golden_apple": {"price": 6200, "buy_premium": 2.0},
-    "minecraft:enchanted_golden_apple": {"price": 150000, "buy_premium": 2.0}
+    "minecraft:enchanted_golden_apple": {"price": 150000, "sell_only": true}
   }
 }

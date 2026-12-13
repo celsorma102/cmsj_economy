@@ -3,6 +3,7 @@ package com.cmsj.client.shop;
 import com.cmsj.Lang;
 import com.cmsj.career.CareerLevels;
 import com.cmsj.career.ShopService;
+import com.cmsj.career.ShopUpgrades;
 import com.cmsj.economy.Economy;
 import com.cmsj.network.ShopPayloads;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -43,13 +44,23 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 	private static final int PW = 184;
 	/** Cor de cada margem (0%, +10%, +25%, +50%) na marquinha dos itens. */
 	private static final int[] MARGIN_COLORS = {C_BLUE, C_GREEN, C_GOLD, C_PURPLE};
-	private static final int PH = 184;
+	private static final int PH = 200;
 	private static final int GAP = 4;
 
 	private final ShopUi ui;
 	private int px;
 	private int py;
 	private long closeArmedUntil;
+	/** Aba "Melhorias"; e, dentro dela, o balcão aberto. Ficam como estavam ao reabrir a loja. */
+	private static boolean upgradesTab;
+	private boolean counterOpen;
+	/** Item da oferta sendo editada, ou null (mostrando a busca). */
+	private String offerItem;
+	private boolean offerKeep;
+	private int pickScroll;
+	private net.minecraft.client.gui.components.EditBox searchBox;
+	private net.minecraft.client.gui.components.EditBox priceBox;
+	private net.minecraft.client.gui.components.EditBox quantityBox;
 
 	public ShopOwnerScreen(ChestMenu menu, Inventory inventory, Component title) {
 		super(menu, inventory, title, 176, 114 + menu.getRowCount() * 18);
@@ -70,7 +81,29 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		leftPos += (PW + GAP) / 2;
 		px = leftPos - PW - GAP;
 		py = topPos + (imageHeight - PH) / 2;
+		searchBox = box(searchBox, 40, Lang.t("buscar item", "search item"));
+		priceBox = box(priceBox, 14, Lang.t("ex.: 1,50", "e.g. 1.50"));
+		quantityBox = box(quantityBox, 4, "64");
 		updateScreenPositions(); // os slots (widgets no 26.4) acompanham o baú deslocado
+	}
+
+	private net.minecraft.client.gui.components.EditBox box(net.minecraft.client.gui.components.EditBox old, int max, String hint) {
+		var box = new net.minecraft.client.gui.components.EditBox(font, px, py, 80, 13, Component.literal(hint));
+		box.setHint(Component.literal(hint));
+		box.setMaxLength(max);
+		box.setValue(old == null ? "" : old.getValue());
+		box.setVisible(false);
+		addRenderableWidget(box);
+		return box;
+	}
+
+	private net.minecraft.client.gui.components.EditBox focusedBox() {
+		for (var box : List.of(searchBox, priceBox, quantityBox)) {
+			if (box.isVisible() && box.isFocused()) {
+				return box;
+			}
+		}
+		return null;
 	}
 
 	/** Slots com tooltip próprio: preço, margem e aviso de item que o mercado não compra. */
@@ -127,7 +160,25 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		}
 		int x = px + 6;
 		int w = PW - 12;
-		int y = py + 6;
+		int y = py + 5;
+		ui.segment(g, mx, my, x, y, w / 2 - 1, 12, Lang.t("Loja", "Shop"), !upgradesTab, () -> upgradesTab = false);
+		ui.segment(g, mx, my, x + w / 2 + 1, y, w - w / 2 - 1, 12, Lang.t("Melhorias", "Upgrades"), upgradesTab, () -> {
+			upgradesTab = true;
+			counterOpen = false;
+		});
+		y += 17;
+		searchBox.setVisible(upgradesTab && counterOpen && offerItem == null);
+		priceBox.setVisible(upgradesTab && counterOpen && offerItem != null);
+		quantityBox.setVisible(upgradesTab && counterOpen && offerItem != null);
+		if (upgradesTab) {
+			if (counterOpen && p.upgrades().states()[ShopUpgrades.Type.COUNTER.ordinal()] != 0) {
+				drawCounter(g, mx, my, p, x, y, w);
+			} else {
+				counterOpen = false;
+				drawUpgrades(g, mx, my, p, x, y, w);
+			}
+			return;
+		}
 
 		// Título e status.
 		String shopTitle = Lang.t("Loja ", "Shop ") + p.index();
@@ -330,6 +381,241 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		}
 	}
 
+	// ---------------------------------------------------------------- melhorias
+
+	private void drawUpgrades(GuiGraphicsExtractor g, int mx, int my, ShopPayloads.Panel p, int x, int y, int w) {
+		ShopPayloads.Upgrades up = p.upgrades();
+		for (ShopUpgrades.Type type : ShopUpgrades.Type.values()) {
+			int state = up.states()[type.ordinal()];
+			int h = 52;
+			g.fill(x, y, x + w, y + h, C_PANEL);
+			g.fill(x, y, x + 2, y + h, state == 1 ? C_GREEN : state == 2 ? C_RED : C_BORDER);
+			g.text(font, type.label(), x + 6, y + 5, C_GOLD, false);
+			int bw = 66;
+			int bx = x + w - bw - 3;
+			if (state == 0) {
+				ui.button(g, mx, my, bx, y + 3, bw, 12, Economy.format(type.cost()), true, C_GREEN,
+						() -> send(ShopPayloads.OP_UPGRADE_BUY, type.ordinal()));
+			} else {
+				ui.button(g, mx, my, bx, y + 3, bw, 12, state == 1 ? Lang.t("✔ Ligado", "✔ On") : Lang.t("✖ Desligado", "✖ Off"), true,
+						state == 1 ? C_GREEN : C_RED, () -> send(ShopPayloads.OP_UPGRADE_TOGGLE, type.ordinal()));
+			}
+			String description = switch (type) {
+				case STORAGE -> Lang.t("Outro baú repõe a loja.", "Another chest restocks it.");
+				case FACADE -> Lang.t("Cores e enfeites no letreiro.", "Colors and ornaments on the sign.");
+				case COUNTER -> Lang.t("Compre itens de jogadores.", "Buy items from players.");
+			};
+			com.cmsj.client.ScrollText.draw(g, font, description, w - 12, x + 6, y + 20, C_MUTED, false);
+			int ly = y + 35;
+			if (state != 0) {
+				switch (type) {
+					case STORAGE -> {
+						var s = up.storage();
+						String where = up.storageLink() == 0 ? Lang.t("Nenhum baú", "No chest")
+								: up.storageLink() == 2 ? Lang.t("O baú sumiu", "Chest is gone") : s.getX() + " " + s.getY() + " " + s.getZ();
+						com.cmsj.client.ScrollText.draw(g, font, where, w - bw - 14, x + 6, ly + 2, up.storageLink() == 1 ? C_GREEN : C_RED, false);
+						ui.button(g, mx, my, bx, ly, bw, 12, Lang.t("Escolher", "Pick"), true, C_BLUE,
+								() -> send(ShopPayloads.OP_STORAGE_PICK, 0));
+					}
+					case FACADE -> {
+						ShopUpgrades.Style style = ShopUpgrades.STYLES.get(Math.clamp(up.style(), 0, ShopUpgrades.STYLES.size() - 1));
+						int count = ShopUpgrades.STYLES.size();
+						ui.button(g, mx, my, x + 6, ly, 14, 12, "<", true, C_BLUE, () -> send(ShopPayloads.OP_STYLE, (up.style() + count - 1) % count));
+						g.fill(x + 22, ly, x + w - 21, ly + 12, 0xFF000000 | style.background());
+						g.centeredText(font, style.ornament() + " " + style.label() + " " + style.ornament(), x + w / 2, ly + 2, 0xFF000000 | style.title());
+						ui.button(g, mx, my, x + w - 19, ly, 14, 12, ">", true, C_BLUE, () -> send(ShopPayloads.OP_STYLE, (up.style() + 1) % count));
+					}
+					case COUNTER -> {
+						g.text(font, up.offers().size() + "/" + com.cmsj.data.EconomySettings.upgrades().counterOffers()
+								+ Lang.t(" ofertas", " offers"), x + 6, ly + 2, up.offers().isEmpty() ? C_RED : C_GREEN, false);
+						ui.button(g, mx, my, bx, ly, bw, 12, Lang.t("Editar", "Edit"), true, C_BLUE, () -> {
+							counterOpen = true;
+							offerItem = null;
+						});
+					}
+				}
+			}
+			y += h + 3;
+		}
+		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Fechar a loja devolve ", "Closing the shop refunds ")
+				+ Math.round(com.cmsj.data.EconomySettings.land().refund() * 100) + "%.", w, x, y + 1, C_DISABLED, false);
+	}
+
+	private static ItemStack stackOf(String id) {
+		Identifier key = Identifier.tryParse(id);
+		return key == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.getValue(key));
+	}
+
+	private void edit(String id, ShopPayloads.OfferEdit offer) {
+		offerItem = id;
+		offerKeep = offer != null && offer.keep();
+		ShopPayloads.PriceRow row = prices.get(id);
+		long price = offer != null ? offer.price() : row == null ? 1 : Math.max(1, Math.round(row.marketSell()));
+		priceBox.setValue(String.format(java.util.Locale.ROOT, "%d.%02d", price / 100, price % 100));
+		quantityBox.setValue(String.valueOf(offer != null ? offer.left() : 64));
+	}
+
+	/** Centavos digitados ("1,50" ou "1.50"), ou 0 se não é um preço. */
+	private static long cents(String text) {
+		try {
+			String s = text.replace("$", "").replace(" ", "");
+			double v = Double.parseDouble(s.contains(",") ? s.replace(".", "").replace(',', '.') : s);
+			return v > 0 && v <= 1_000_000 ? Math.round(v * 100) : 0;
+		} catch (NumberFormatException e) {
+			return 0;
+		}
+	}
+
+	private static int count(String text) {
+		try {
+			return Math.clamp(Integer.parseInt(text.strip()), 0, ShopUpgrades.OFFER_MAX);
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+	}
+
+	private void drawCounter(GuiGraphicsExtractor g, int mx, int my, ShopPayloads.Panel p, int x, int y, int w) {
+		List<ShopPayloads.OfferEdit> offers = p.upgrades().offers();
+		int max = com.cmsj.data.EconomySettings.upgrades().counterOffers();
+		ui.button(g, mx, my, x, y, 44, 12, Lang.t("‹ Voltar", "‹ Back"), true, C_BORDER, () -> {
+			if (offerItem != null) {
+				offerItem = null;
+			} else {
+				counterOpen = false;
+			}
+		});
+		String title = Lang.t("O balcão compra ", "Counter buys ") + offers.size() + "/" + max;
+		g.text(font, title, x + w - font.width(title), y + 2, C_GOLD, false);
+		y += 16;
+		// Ofertas atuais: clicar edita.
+		int cell = w / Math.max(6, max);
+		for (int i = 0; i < Math.max(max, offers.size()); i++) {
+			int cx = x + i * cell;
+			ShopPayloads.OfferEdit offer = i < offers.size() ? offers.get(i) : null;
+			boolean hover = inside(mx, my, cx, y, cell - 2, 22);
+			boolean on = offer != null && offer.itemId().equals(offerItem);
+			g.fill(cx, y, cx + cell - 2, y + 22, on || (hover && offer != null) ? C_HOVER : C_PANEL_2);
+			if (offer == null) {
+				continue;
+			}
+			g.fill(cx, y + 21, cx + cell - 2, y + 22, offer.left() > 0 ? offer.keep() ? C_BLUE : C_GREEN : C_RED);
+			ItemStack stack = stackOf(offer.itemId());
+			g.item(stack, cx + (cell - 18) / 2, y + 2);
+			g.itemDecorations(font, stack, cx + (cell - 18) / 2, y + 2, offer.left() > 999 ? offer.left() / 1000 + "k" : String.valueOf(offer.left()));
+			if (hover) {
+				g.setComponentTooltipForNextFrame(font, List.of(stack.getHoverName().copy().withColor(C_TEXT),
+						Component.literal(Economy.formatPrice(offer.price()) + Lang.t(" / un.", " each")).withColor(C_GOLD),
+						Component.literal(offer.left() > 0 ? Lang.t("Faltam ", "") + offer.left() + Lang.t("", " to go")
+								: Lang.t("Completa: aumente a quantidade", "Filled: raise the quantity")).withColor(offer.left() > 0 ? C_MUTED : C_RED),
+						Component.literal(offer.keep() ? Lang.t("A loja guarda (não revende)", "The shop keeps it (no resale)")
+								: Lang.t("A loja revende", "The shop resells it")).withColor(C_MUTED)), mx, my);
+			}
+			ui.area(cx, y, cell - 2, 22, () -> edit(offer.itemId(), offer));
+		}
+		y += 27;
+		if (offerItem == null) {
+			drawPicker(g, mx, my, offers.size() < max, x, y, w);
+			return;
+		}
+
+		// Editor da oferta.
+		ItemStack stack = stackOf(offerItem);
+		ShopPayloads.PriceRow row = prices.get(offerItem);
+		g.item(stack, x, y);
+		com.cmsj.client.ScrollText.draw(g, font, stack.getHoverName().getString(), w - 22, x + 20, y, C_TEXT, false);
+		if (row != null) {
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("Mercado paga ", "Market pays ") + Economy.formatPrice(row.marketSell())
+					+ Lang.t(" • cliente paga ", " • customers pay ") + Economy.formatPrice(row.unit()), w - 22, x + 20, y + 10, C_MUTED, false);
+		}
+		y += 24;
+		g.text(font, Lang.t("Pago por un.", "Pay each"), x, y + 3, C_MUTED, false);
+		place(priceBox, x + w - 80, y, 80);
+		y += 18;
+		g.text(font, Lang.t("Quantidade", "Quantity"), x, y + 3, C_MUTED, false);
+		place(quantityBox, x + w - 80, y, 80);
+		y += 18;
+		ui.segment(g, mx, my, x, y, w / 2 - 1, 12, Lang.t("Revender", "Resell"), !offerKeep, () -> offerKeep = false);
+		ui.segment(g, mx, my, x + w / 2 + 1, y, w - w / 2 - 1, 12, Lang.t("Guardar", "Keep"), offerKeep, () -> offerKeep = true);
+		y += 15;
+		com.cmsj.client.ScrollText.draw(g, font, offerKeep ? Lang.t("A loja não vende este item.", "The shop won't sell this item.")
+				: Lang.t("Vai para a venda na loja.", "Goes up for sale in the shop."), w, x, y, C_DISABLED, false);
+		y += 13;
+		long price = cents(priceBox.getValue());
+		int amount = count(quantityBox.getValue());
+		if (price > 0 && amount > 0) {
+			ui.labelValue(g, x, y, w, Lang.t("Gasto máximo", "Max spend"), Economy.format(price * amount), C_GOLD);
+		}
+		y += 13;
+		com.cmsj.client.ScrollText.draw(g, font, p.firmName().isEmpty() ? Lang.t("Sai da sua conta corrente.", "Paid from your checking account.")
+				: Lang.t("Sai do caixa da empresa (teto: 3x o preço justo).", "Comes from the company cash (cap: 3x the fair price)."), w, x, y, C_DISABLED, false);
+		y += 14;
+		boolean exists = offers.stream().anyMatch(o -> o.itemId().equals(offerItem));
+		int half = exists ? w / 2 - 1 : w;
+		ui.button(g, mx, my, x, y, half, 14, Lang.t("Salvar", "Save"), price > 0 && amount >= 0, C_GREEN, () -> {
+			sendItem(ShopPayloads.OP_OFFER_SET, offerItem + "|" + price + "|" + amount + "|" + (offerKeep ? 1 : 0));
+			offerItem = null;
+		});
+		if (exists) {
+			ui.button(g, mx, my, x + w / 2 + 1, y, w - w / 2 - 1, 14, Lang.t("Remover", "Remove"), true, C_RED, () -> {
+				sendItem(ShopPayloads.OP_OFFER_REMOVE, offerItem);
+				offerItem = null;
+			});
+		}
+	}
+
+	/** Busca de um item do mercado para uma oferta nova. */
+	private void drawPicker(GuiGraphicsExtractor g, int mx, int my, boolean free, int x, int y, int w) {
+		if (!free) {
+			searchBox.setVisible(false);
+			g.text(font, Lang.t("Todas as ofertas em uso.", "All offer slots in use."), x, y + 2, C_MUTED, false);
+			g.text(font, Lang.t("Clique numa para editar.", "Click one to edit it."), x, y + 13, C_DISABLED, false);
+			return;
+		}
+		g.text(font, Lang.t("Nova oferta", "New offer"), x, y + 3, C_MUTED, false);
+		int boxX = x + 8 + font.width(Lang.t("Nova oferta", "New offer"));
+		place(searchBox, boxX, y, x + w - boxX);
+		y += 18;
+		String query = searchBox.getValue().strip().toLowerCase(java.util.Locale.ROOT);
+		List<String> found = new ArrayList<>();
+		for (ShopPayloads.PriceRow row : panel.prices()) {
+			if (query.isEmpty() || row.itemId().contains(query)
+					|| stackOf(row.itemId()).getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(query)) {
+				found.add(row.itemId());
+			}
+		}
+		int cols = w / 19;
+		int rows = (py + PH - 5 - y) / 19;
+		pickScroll = Math.clamp(pickScroll, 0, Math.max(0, (found.size() + cols - 1) / cols - rows));
+		if (found.isEmpty()) {
+			g.text(font, Lang.t("Nada encontrado.", "Nothing found."), x, y + 4, C_DISABLED, false);
+		}
+		for (int i = 0; i < cols * rows && i + pickScroll * cols < found.size(); i++) {
+			String id = found.get(i + pickScroll * cols);
+			int cx = x + i % cols * 19;
+			int cy = y + i / cols * 19;
+			boolean hover = inside(mx, my, cx, cy, 18, 18);
+			g.fill(cx, cy, cx + 18, cy + 18, hover ? C_HOVER : C_PANEL_2);
+			ItemStack stack = stackOf(id);
+			g.item(stack, cx + 1, cy + 1);
+			if (hover) {
+				g.setComponentTooltipForNextFrame(font, List.of(stack.getHoverName().copy().withColor(C_TEXT)), mx, my);
+			}
+			ui.area(cx, cy, 18, 18, () -> edit(id, panel.upgrades().offers().stream().filter(o -> o.itemId().equals(id)).findFirst().orElse(null)));
+		}
+	}
+
+	private static void place(net.minecraft.client.gui.components.EditBox box, int x, int y, int w) {
+		box.setX(x);
+		box.setY(y);
+		box.setWidth(w);
+	}
+
+	private void sendItem(int op, String text) {
+		if (panel != null) {
+			ClientPlayNetworking.send(new ShopPayloads.Command(panel.shopId(), op, 0, text));
+		}
+	}
+
 	private void tile(GuiGraphicsExtractor g, int x, int y, int w, String label, String value) {
 		g.fill(x, y, x + w, y + 20, C_PANEL_2);
 		com.cmsj.client.ScrollText.draw(g, font, label, w - 4, x + 3, y + 2, C_DISABLED, false);
@@ -375,8 +661,11 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 		if (row != null) {
 			lines.add(Component.literal(Lang.t("Cliente paga ", "Customers pay ") + Economy.formatPrice(row.unit())
 					+ Lang.t(" / un.", " each")).withColor(C_GOLD));
-			lines.add(Component.literal(Lang.t("Mercado: compra ", "Market: buy ") + Economy.formatPrice(row.marketBuy())
-					+ Lang.t(" • venda ", " • sell ") + Economy.formatPrice(row.marketSell())).withColor(C_MUTED));
+			if (panel != null && panel.upgrades().offers().stream().anyMatch(o -> o.keep() && o.itemId().equals(row.itemId()))) {
+				lines.add(Component.literal(Lang.t("Guardado: a loja não vende (balcão)", "Kept: the shop won't sell it (counter)")).withColor(C_BLUE));
+			}
+			lines.add(Component.literal(Lang.t("Mercado: compra ", "Market: buy ")
+					+ (row.marketBuy() > 0 ? Economy.formatPrice(row.marketBuy()) : "—") + Lang.t(" • venda ", " • sell ") + Economy.formatPrice(row.marketSell())).withColor(C_MUTED));
 			var rules = com.cmsj.data.EconomySettings.shops();
 			double budget = rules.customerBudget();
 			if (row.unit() > budget) {
@@ -416,11 +705,22 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 			}
 			return true;
 		}
+		if (searchBox.isVisible() && inside(mx, my, px, py, PW, PH)) {
+			pickScroll -= (int) Math.signum(sy);
+			return true;
+		}
 		return super.mouseScrolled(mx, my, sx, sy);
 	}
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		for (var box : List.of(searchBox, priceBox, quantityBox)) {
+			if (box.isVisible() && box.isMouseOver(event.x(), event.y())) {
+				return super.mouseClicked(event, doubleClick);
+			}
+			box.setFocused(false);
+		}
+		setFocused(null);
 		if (event.button() == InputConstants.MOUSE_BUTTON_LEFT && ui.click(event.x(), event.y())) {
 			return true;
 		}
@@ -428,6 +728,17 @@ public class ShopOwnerScreen extends AbstractContainerScreen<ChestMenu> {
 			return true; // clicar no painel não solta o item segurado
 		}
 		return super.mouseClicked(event, doubleClick);
+	}
+
+	/** Digitando numa caixa, as teclas (E, números, Q) não mexem no inventário. */
+	@Override
+	public boolean keyPressed(net.minecraft.client.input.KeyEvent event) {
+		var box = focusedBox();
+		if (box != null && event.key() != InputConstants.KEY_ESCAPE) {
+			box.keyPressed(event);
+			return true;
+		}
+		return super.keyPressed(event);
 	}
 
 	@Override

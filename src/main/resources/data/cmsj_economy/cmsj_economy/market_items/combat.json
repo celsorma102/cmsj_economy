@@ -13,14 +13,14 @@
     "minecraft:iron_helmet": 1850,
     "minecraft:iron_leggings": 2600,
     "minecraft:iron_chestplate": 3000,
-    "minecraft:diamond_sword": {"price": 31000, "buy_premium": 2.0},
-    "minecraft:totem_of_undying": {"price": 35000, "buy_premium": 2.0},
+    "minecraft:diamond_sword": {"price": 24800, "buy_premium": 5.0},
+    "minecraft:totem_of_undying": {"price": 35000, "sell_only": true},
     "minecraft:trident": {"price": 40000, "buy_premium": 2.0},
-    "minecraft:diamond_boots": {"price": 62000, "buy_premium": 2.0},
-    "minecraft:diamond_helmet": {"price": 77000, "buy_premium": 2.0},
-    "minecraft:mace": {"price": 80000, "buy_premium": 2.0},
-    "minecraft:diamond_leggings": {"price": 107000, "buy_premium": 2.0},
-    "minecraft:diamond_chestplate": {"price": 122000, "buy_premium": 2.0},
-    "minecraft:netherite_sword": {"price": 285000, "buy_premium": 2.0}
+    "minecraft:diamond_boots": {"price": 49600, "buy_premium": 5.0},
+    "minecraft:diamond_helmet": {"price": 61600, "buy_premium": 5.0},
+    "minecraft:mace": {"price": 80000, "sell_only": true},
+    "minecraft:diamond_leggings": {"price": 85600, "buy_premium": 5.0},
+    "minecraft:diamond_chestplate": {"price": 97600, "buy_premium": 5.0},
+    "minecraft:netherite_sword": {"price": 228000, "buy_premium": 5.0}
   }
 }

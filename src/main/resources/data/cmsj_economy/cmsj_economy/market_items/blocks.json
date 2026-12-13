@@ -1,7 +1,7 @@
 {
   "category": "blocks",
   "items": {
-    "minecraft:netherrack": 2,
+    "minecraft:netherrack": {"price": 2, "buy_premium": 20.0},
     "minecraft:dirt": 3,
     "minecraft:cobblestone": 5,
     "minecraft:cobbled_deepslate": 6,
@@ -22,7 +22,7 @@
     "minecraft:red_sand": 18,
     "minecraft:glass": 20,
     "minecraft:mud_bricks": 20,
-    "minecraft:end_stone": 25,
+    "minecraft:end_stone": {"price": 25, "buy_premium": 20.0},
     "minecraft:terracotta": 30,
     "minecraft:clay": 30,
     "minecraft:oak_log": 40,
@@ -39,12 +39,12 @@
     "minecraft:snow_block": 60,
     "minecraft:packed_ice": 90,
     "minecraft:prismarine": 120,
-    "minecraft:blackstone": 120,
-    "minecraft:glowstone": {"price": 260, "buy_premium": 3.0},
+    "minecraft:blackstone": {"price": 120, "buy_premium": 20.0},
+    "minecraft:glowstone": {"price": 260, "buy_premium": 60.0},
     "minecraft:amethyst_block": 480,
-    "minecraft:obsidian": {"price": 1500, "buy_premium": 6.0},
-    "minecraft:crying_obsidian": {"price": 1500, "buy_premium": 4.0},
-    "minecraft:quartz_block": {"price": 600, "buy_premium": 3.0},
+    "minecraft:obsidian": {"price": 1500, "sell_only": true},
+    "minecraft:crying_obsidian": {"price": 1500, "buy_premium": 80.0},
+    "minecraft:quartz_block": {"price": 600, "buy_premium": 60.0},
     "minecraft:sea_lantern": 600
   }
 }

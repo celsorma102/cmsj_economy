@@ -43,7 +43,7 @@ public final class EconomySettings {
 
 	public record Market(double eventChance, int maxEvents, double priceMinMultiplier, double priceMaxMultiplier,
 			double auctionChance, int maxAuctions) {
-		static final Market DEFAULT = new Market(0.45, 2, 0.25, 4.0, 0.03, 3);
+		static final Market DEFAULT = new Market(0.45, 2, 0.05, 4.0, 0.03, 3);
 		static final Codec<Market> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.doubleRange(0, 1).optionalFieldOf("event_chance_per_day", DEFAULT.eventChance).forGetter(Market::eventChance),
 				Codec.intRange(0, 20).optionalFieldOf("max_events", DEFAULT.maxEvents).forGetter(Market::maxEvents),
@@ -165,6 +165,30 @@ public final class EconomySettings {
 		public long priceFor(int owned) {
 			return com.cmsj.tax.TaxState.index(Math.round(price * (1 + priceGrowth * owned)));
 		}
+	}
+
+	/**
+	 * Melhorias de terrenos (por propriedade) e de lojas (por loja), pagas uma vez, em centavos. A viagem
+	 * custa {@code travelBase} + {@code travelPer100Blocks} a cada 100 blocos, ou + {@code travelDimension} se
+	 * mudar de dimensão.
+	 */
+	public record Upgrades(long lighting, long welcome, long travelPoint, long travelBase, long travelPer100Blocks,
+			long travelDimension, long storage, long facade, long counter, int counterOffers) {
+		static final Upgrades DEFAULT = new Upgrades(200000, 50000, 1000000, 2000, 100, 10000, 250000, 50000, 600000, 6);
+		private static final Codec<Long> PRICE = Codec.LONG.validate(v -> v >= 0 ? com.mojang.serialization.DataResult.success(v)
+				: com.mojang.serialization.DataResult.error(() -> "preço negativo: " + v));
+		static final Codec<Upgrades> CODEC = RecordCodecBuilder.create(i -> i.group(
+				PRICE.optionalFieldOf("land_lighting", DEFAULT.lighting).forGetter(Upgrades::lighting),
+				PRICE.optionalFieldOf("land_welcome", DEFAULT.welcome).forGetter(Upgrades::welcome),
+				PRICE.optionalFieldOf("land_travel_point", DEFAULT.travelPoint).forGetter(Upgrades::travelPoint),
+				PRICE.optionalFieldOf("travel_base", DEFAULT.travelBase).forGetter(Upgrades::travelBase),
+				PRICE.optionalFieldOf("travel_per_100_blocks", DEFAULT.travelPer100Blocks).forGetter(Upgrades::travelPer100Blocks),
+				PRICE.optionalFieldOf("travel_dimension", DEFAULT.travelDimension).forGetter(Upgrades::travelDimension),
+				PRICE.optionalFieldOf("shop_storage", DEFAULT.storage).forGetter(Upgrades::storage),
+				PRICE.optionalFieldOf("shop_facade", DEFAULT.facade).forGetter(Upgrades::facade),
+				PRICE.optionalFieldOf("shop_counter", DEFAULT.counter).forGetter(Upgrades::counter),
+				Codec.intRange(1, 6).optionalFieldOf("counter_offers", DEFAULT.counterOffers).forGetter(Upgrades::counterOffers)
+		).apply(i, Upgrades::new));
 	}
 
 	public record Licenses(long price, int days, double sellBonus, int maxActive) {
@@ -297,10 +321,10 @@ public final class EconomySettings {
 	}
 
 	public record Values(Bank bank, Market market, Contracts contracts, Shops shops, News news,
-			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land, Firms firms, Taxes taxes) {
+			FixedIncome fixedIncome, Insurance insurance, Licenses licenses, Land land, Firms firms, Taxes taxes, Upgrades upgrades) {
 		static final Values DEFAULT = new Values(Bank.DEFAULT, Market.DEFAULT, Contracts.DEFAULT, Shops.DEFAULT, News.DEFAULT,
 				FixedIncome.DEFAULT, Insurance.DEFAULT, Licenses.DEFAULT, Land.DEFAULT, Firms.DEFAULT,
-				Taxes.DEFAULT);
+				Taxes.DEFAULT, Upgrades.DEFAULT);
 		public static final Codec<Values> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Bank.CODEC.optionalFieldOf("bank", Bank.DEFAULT).forGetter(Values::bank),
 				Market.CODEC.optionalFieldOf("market", Market.DEFAULT).forGetter(Values::market),
@@ -312,7 +336,8 @@ public final class EconomySettings {
 				Licenses.CODEC.optionalFieldOf("licenses", Licenses.DEFAULT).forGetter(Values::licenses),
 				Land.CODEC.optionalFieldOf("land", Land.DEFAULT).forGetter(Values::land),
 				Firms.CODEC.optionalFieldOf("companies", Firms.DEFAULT).forGetter(Values::firms),
-				Taxes.CODEC.optionalFieldOf("taxes", Taxes.DEFAULT).forGetter(Values::taxes)
+				Taxes.CODEC.optionalFieldOf("taxes", Taxes.DEFAULT).forGetter(Values::taxes),
+				Upgrades.CODEC.optionalFieldOf("upgrades", Upgrades.DEFAULT).forGetter(Values::upgrades)
 		).apply(i, Values::new));
 	}
 
@@ -368,6 +393,10 @@ public final class EconomySettings {
 
 	public static Firms firms() {
 		return current.firms;
+	}
+
+	public static Upgrades upgrades() {
+		return current.upgrades;
 	}
 
 	public static Taxes taxes() {

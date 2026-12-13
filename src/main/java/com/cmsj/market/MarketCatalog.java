@@ -24,11 +24,17 @@ import java.util.Map;
  */
 public final class MarketCatalog {
 	/**
-	 * @param buyPremium multiplicador só no preço de <b>compra</b>. Itens de progressão (obsidiana,
-	 *                   vara de blaze, pérola do End, diamante...) custam bem mais para comprar do que
-	 *                   rendem ao vender, para o mercado não pular etapas do jogo.
+	 * @param buyPremium multiplicador só no preço de <b>compra</b>: diamante, netherite e itens de outras
+	 *                   dimensões custam bem mais para comprar do que rendem ao vender.
+	 * @param sellOnly   item que leva direto ao fim de jogo (obsidiana, vara de blaze, pérola do End...):
+	 *                   o mercado compra do jogador, mas nunca vende.
 	 */
-	public record Entry(String id, MarketCategory category, long basePrice, double buyPremium) {
+	public record Entry(String id, MarketCategory category, long basePrice, double buyPremium, boolean sellOnly) {
+		/** Item de progressão: bloqueado ou com compra encarecida. Recebe o bônus de venda da carreira. */
+		public boolean progression() {
+			return sellOnly || buyPremium > 1.0;
+		}
+
 		/** Preço base de compra antes do spread, contando o ágio de progressão. */
 		public double buyBase() {
 			return basePrice * buyPremium;
@@ -59,6 +65,12 @@ public final class MarketCatalog {
 	private MarketCatalog() {
 	}
 
+	/** Item que leva ao fim de jogo: vitrine, ordens, ofertas e leilões nunca vendem. */
+	public static boolean isSellOnly(Item item) {
+		Entry entry = ENTRIES.get(BuiltInRegistries.ITEM.getKey(item).toString());
+		return entry != null && entry.sellOnly();
+	}
+
 	public static Entry get(String id) {
 		return ENTRIES.get(id);
 	}
@@ -81,7 +93,7 @@ public final class MarketCatalog {
 				TagKey<Item> tag = TagKey.create(Registries.ITEM, Identifier.parse(item.key().substring(1)));
 				for (Holder<Item> holder : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) {
 					String id = BuiltInRegistries.ITEM.getKey(holder.value()).toString();
-					ENTRIES.put(id, new Entry(id, item.category(), item.price(), item.buyPremium()));
+					ENTRIES.put(id, new Entry(id, item.category(), item.price(), item.buyPremium(), item.sellOnly()));
 				}
 			}
 		}
@@ -94,7 +106,7 @@ public final class MarketCatalog {
 				CMSJ_economy.LOGGER.warn("Catálogo ({}): item {} não existe, ignorado.", item.source(), item.key());
 				continue;
 			}
-			ENTRIES.put(id.toString(), new Entry(id.toString(), item.category(), item.price(), item.buyPremium()));
+			ENTRIES.put(id.toString(), new Entry(id.toString(), item.category(), item.price(), item.buyPremium(), item.sellOnly()));
 		}
 		for (String key : raw.removals()) {
 			if (key.startsWith("#")) {

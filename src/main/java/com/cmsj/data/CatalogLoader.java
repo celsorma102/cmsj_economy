@@ -25,7 +25,8 @@ import java.util.TreeMap;
  *   "category": "ores",                       // padrão das entradas deste arquivo
  *   "items": {
  *     "minecraft:coal": 60,                   // atalho: só o preço base, em centavos
- *     "minecraft:diamond": { "price": 15000, "buy_premium": 2.0 },
+ *     "minecraft:diamond": { "price": 12000, "buy_premium": 5.0 },
+ *     "minecraft:ender_pearl": { "price": 400, "sell_only": true },  // não dá para comprar
  *     "#c:ingots": { "price": 400, "category": "ores" }   // tag: todos os itens dela
  *   },
  *   "remove": [ "minecraft:dirt", "#minecraft:logs" ]
@@ -39,7 +40,7 @@ public final class CatalogLoader extends SimplePreparableReloadListener<CatalogL
 	private static final String DIRECTORY = "cmsj_economy/market_items";
 
 	/** {@code key}: id do item ou {@code #tag}. {@code source}: arquivo de onde veio, para o log. */
-	public record RawItem(String key, MarketCategory category, long price, double buyPremium, String source) {
+	public record RawItem(String key, MarketCategory category, long price, double buyPremium, boolean sellOnly, String source) {
 	}
 
 	public record Raw(List<RawItem> items, List<String> removals) {
@@ -89,6 +90,7 @@ public final class CatalogLoader extends SimplePreparableReloadListener<CatalogL
 	private static RawItem item(String key, JsonElement value, MarketCategory fileCategory, String source) {
 		long price;
 		double premium = 1.0;
+		boolean sellOnly = false;
 		MarketCategory category = fileCategory;
 		if (value.isJsonPrimitive()) {
 			price = value.getAsLong();
@@ -97,6 +99,9 @@ public final class CatalogLoader extends SimplePreparableReloadListener<CatalogL
 			price = obj.get("price").getAsLong();
 			if (obj.has("buy_premium")) {
 				premium = obj.get("buy_premium").getAsDouble();
+			}
+			if (obj.has("sell_only")) {
+				sellOnly = obj.get("sell_only").getAsBoolean();
 			}
 			if (obj.has("category")) {
 				category = category(obj.get("category").getAsString());
@@ -108,7 +113,7 @@ public final class CatalogLoader extends SimplePreparableReloadListener<CatalogL
 		if (price <= 0 || premium <= 0) {
 			throw new IllegalArgumentException(key + ": preço e buy_premium precisam ser positivos");
 		}
-		return new RawItem(key, category, price, premium, source);
+		return new RawItem(key, category, price, premium, sellOnly, source);
 	}
 
 	private static MarketCategory category(String name) {

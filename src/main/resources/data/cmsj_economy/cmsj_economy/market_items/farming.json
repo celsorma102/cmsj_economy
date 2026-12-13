@@ -17,7 +17,7 @@
     "minecraft:oak_sapling": 15,
     "minecraft:cocoa_beans": 20,
     "minecraft:pumpkin": 40,
-    "minecraft:nether_wart": {"price": 40, "buy_premium": 5.0},
+    "minecraft:nether_wart": {"price": 40, "buy_premium": 100.0},
     "minecraft:hay_block": 140
   }
 }
