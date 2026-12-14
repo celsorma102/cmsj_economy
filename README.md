@@ -1,412 +1,416 @@
 # CMSJ Economy
 
-Mod de economia completa para **Minecraft 26.4** (Fabric). O dinheiro tem valor de verdade: os preços sobem e
-descem conforme o que os jogadores compram e vendem, eventos mexem no mercado, empresas pagam dividendos e
-cada baú pode virar uma loja.
+**English** | [Português](README.pt-BR.md)
 
-Funciona no singleplayer e em servidores. Os textos estão em **português e inglês** e seguem o idioma de
-cada jogador.
+A complete economy mod for **Minecraft 26.4** (Fabric). Money has real value: prices rise and fall with what
+players buy and sell, events shake the market, companies pay dividends, and any chest can become a shop.
+
+Works in singleplayer and on servers. The in-game text is available in **Portuguese and English** and follows
+each player's language.
 
 ---
 
-## Índice
+## Contents
 
-- [Como começar](#como-começar)
-- [Mercado](#mercado)
-- [Contratos e reputação](#contratos-e-reputação)
-- [Carreira](#carreira)
-- [Banco, empréstimos e ações](#banco-empréstimos-e-ações)
-- [Lojas de baú](#lojas-de-baú)
-- [Terrenos](#terrenos)
-- [Empresas](#empresas)
-- [Impostos e Banco Central](#impostos-e-banco-central)
-- [Jornal diário](#jornal-diário)
-- [Personalizar telas](#personalizar-telas)
+- [Getting started](#getting-started)
+- [Market](#market)
+- [Contracts and reputation](#contracts-and-reputation)
+- [Career](#career)
+- [Bank, loans and stocks](#bank-loans-and-stocks)
+- [Chest shops](#chest-shops)
+- [Land](#land)
+- [Companies](#companies)
+- [Transfers](#transfers)
+- [Taxes and Central Bank](#taxes-and-central-bank)
+- [Daily newspaper](#daily-newspaper)
+- [Customize screens](#customize-screens)
 - [Multiplayer](#multiplayer)
-- [Comandos](#comandos)
-- [Personalização por datapack](#personalização-por-datapack)
-- [Instalação](#instalação)
-- [Compilando o código](#compilando-o-código)
-- [Créditos e licença](#créditos-e-licença)
+- [Commands](#commands)
+- [Datapack customization](#datapack-customization)
+- [Installation](#installation)
+- [Building from source](#building-from-source)
+- [Credits and license](#credits-and-license)
 
 ---
 
-## Como começar
+## Getting started
 
-1. Aperte **M** (ou use `/mercado`) para abrir o mercado.
-2. Venda o que você coletou na aba **Vender** e compre na aba **Comprar**.
-3. Pegue contratos no quadro para ganhar dinheiro e reputação.
-4. Construa um **Caixa** para guardar o dinheiro no banco. Quem morre perde 90% do que tem no bolso.
+1. Press **M** (or use `/market`) to open the market.
+2. Sell what you gathered in the **Sell** tab and buy in the **Buy** tab.
+3. Take contracts from the board to earn money and reputation.
+4. Craft an **ATM** to keep your money in the bank. Dying costs you 90% of what is in your pocket.
 
 ```
-Receita do Caixa
- [bloco de ferro]  [painel de vidro]  [bloco de ferro]
- [barra de ouro ]  [   redstone    ]  [barra de ouro ]
- [bloco de ferro]  [bloco de ferro ]  [bloco de ferro]
+ATM recipe
+ [iron block]  [glass pane ]  [iron block]
+ [gold ingot]  [ redstone  ]  [gold ingot]
+ [iron block]  [iron block ]  [iron block]
 ```
 
-> O dinheiro do **bolso** compra no mercado. O dinheiro da **conta corrente** fica seguro. Depositar e sacar
-> só funciona perto de um Caixa ou do sino de uma vila.
+> Money in your **pocket** buys at the market. Money in your **checking account** is safe. You can only deposit
+> and withdraw near an ATM or a village bell.
 
-## Mercado
+## Market
 
-- **Mais de 200 itens** em 9 categorias: blocos, minérios, ferramentas, combate, redstone, agricultura,
-  comida, drops e diversos.
-- **Preços dinâmicos.** Vender muito derruba o preço, e comprar muito faz o preço subir. Com o tempo os preços
-  voltam ao normal. Itens baratos são líquidos; itens caros reagem mais rápido.
-- **Tempo do mercado = tempo do mundo.** Cada hora do relógio do jogo é uma hora de mercado. Se todos dormem
-  e a noite é pulada, essas horas também passam: preços, juros, aluguéis, IPTU e eventos andam junto.
-  A hora é a mesma do jogo: 00h é a meia-noite, 06h o nascer do sol e 12h o meio-dia. Com o ciclo do dia parado,
-  o mercado continua andando e se acerta quando o ciclo volta.
-- **Diferença entre compra e venda (spread).** Não dá para lucrar comprando e revendendo na hora.
-- **Itens que levam direto ao fim de jogo** só podem ser vendidos: obsidiana, vara de blaze, pérola do End,
-  baú do End, casca de shulker, estrela do Nether, sinalizador, totem, maça e maçã dourada encantada. Não
-  aparecem na vitrine, nas ordens, nas ofertas encantadas nem nos leilões. Lojas de jogadores podem vendê-los.
-- **Itens de diamante e netherite** são caros para comprar, e a venda rende cerca de 20% do preço de compra.
-- **Itens de outras dimensões** (quartzo, pedra luminosa, fungo do Nether...) custam de 20 a 100 vezes o preço
-  de venda. Compensa mais ir buscar.
-- **Farms têm limite.** Vender o mesmo item sem parar derruba a venda até 5% do normal; ela se recupera em dias.
-- **Vitrine rotativa.** Nem tudo está à venda o tempo todo, e a cada 6 horas alguns itens saem e outros chegam.
-- **Eventos de mercado.** Escassez de madeira, corrida do ouro, greve dos mineiros, febre do diamante e outros
-  mexem nos preços de uma categoria por alguns dias.
-- **Ofertas especiais e leilões.** Itens encantados (alguns lendários) e leilões contra rivais com lance secreto.
-- **Ordens de compra.** O mercado compra um item sozinho quando ele chega ou quando o preço cai até o valor
-  que você pediu.
-- **Gráfico no tooltip.** Passe o mouse num item para ver o preço das últimas 48 horas.
-- **Eventos sazonais.** Datas fixas em cada "mês" de 7 dias do jogo: Dia do Minerador, Feira da Colheita e
-  Black Friday. Os datapacks podem criar os seus.
+- **Over 200 items** in 9 categories: blocks, ores, tools, combat, redstone, farming, food, drops and misc.
+- **Dynamic prices.** Selling a lot pushes the price down, and buying a lot pushes it up. Prices drift back to
+  normal over time. Cheap items are liquid; expensive items react faster.
+- **Market time = world time.** Each hour on the game clock is one market hour. If everyone sleeps and the night
+  is skipped, those hours pass too: prices, interest, rent, land tax and events all move along. The hour matches
+  the game: 00h is midnight, 06h is sunrise and 12h is noon. If the day cycle is frozen, the market keeps going
+  and lines up again when the cycle returns.
+- **Gap between buying and selling (spread).** You can't profit by buying and reselling right away.
+- **Items that lead straight to the endgame** can only be sold: obsidian, blaze rod, ender pearl, ender chest,
+  shulker shell, nether star, beacon, totem, mace and enchanted golden apple. They never appear on the shelf, in
+  orders, in enchanted offers or in auctions. Player shops can sell them.
+- **Diamond and netherite items** are expensive to buy, and selling them pays about 20% of the buying price.
+- **Items from other dimensions** (quartz, glowstone, nether wart...) cost 20 to 100 times their selling price.
+  It pays off to go and get them.
+- **Farms have a limit.** Selling the same item nonstop drops its selling price to as low as 5% of normal; it
+  recovers over days.
+- **Rotating shelf.** Not everything is for sale all the time, and every 6 hours some items leave and others
+  arrive.
+- **Market events.** Timber shortages, gold rushes, miners' strikes, diamond fever and more move the prices of a
+  category for a few days.
+- **Special offers and auctions.** Enchanted items (some legendary) and auctions against rivals with a secret bid.
+- **Buy orders.** The market buys an item for you when it arrives or when the price drops to what you asked.
+- **Chart in the tooltip.** Hover over an item to see its price over the last 48 hours.
+- **Seasonal events.** Fixed dates in each 7-day in-game "month": Miners' Day, Harvest Fair and Black Friday.
+  Datapacks can add their own.
 
-## Contratos e reputação
+## Contracts and reputation
 
-- O quadro de contratos traz pedidos do tipo "entregue 64 troncos até amanhã". Quem cumpre recebe dinheiro e
-  reputação.
-- A **reputação** vai de ★ a ★★★★★. Mais estrelas liberam contratos maiores, mais contratos ao mesmo tempo,
-  desconto no mercado e limites maiores de empréstimo.
-- Eventos de mercado geram contratos que pagam mais (por exemplo, madeira durante a escassez).
-- Perder o prazo custa reputação.
+- The contract board has requests such as "deliver 64 logs by tomorrow". Completing them pays money and
+  reputation.
+- **Reputation** goes from ★ to ★★★★★. More stars unlock bigger contracts, more contracts at once, a market
+  discount and higher loan limits.
+- Market events create contracts that pay more (for example, wood during a shortage).
+- Missing a deadline costs reputation.
 
-## Carreira
+## Career
 
-Comprar, vender, cumprir contratos e manter lojas dá experiência de comerciante. São **50 níveis** com
-recompensas, por exemplo:
+Buying, selling, completing contracts and running shops gives merchant experience. There are **50 levels** with
+rewards, for example:
 
-| Nível | Recompensa |
+| Level | Reward |
 |---|---|
-| 3 | Ordens de compra |
-| 4 / 7 / 13 | Até 1 / 2 / 3 lojas de baú próprias |
-| 10 | Caravanas: pedidos grandes com recompensa alta |
-| 12 / 18 / 25 | Vendas no mercado rendem +3% / +6% / +8% |
-| 15 | Informante: veja o que chega na próxima troca da vitrine |
-| 20 | Título de Mercador |
-| 30 | Título de Barão do Comércio |
+| 3 | Buy orders |
+| 4 / 7 / 13 | Up to 1 / 2 / 3 chest shops of your own |
+| 10 | Caravans: large requests with high rewards |
+| 12 / 18 / 25 | Market sales pay +3% / +6% / +8% |
+| 15 | Informant: see what arrives in the next shelf restock |
+| 20 | Trader title |
+| 30 | Trade Baron title |
 
-Depois do nível 50 vem o **prestígio**, com bônus a cada nível.
+After level 50 comes **prestige**, with a bonus at every level.
 
-**Licenças.** Na aba Negócios › Licenças, compre a licença de uma categoria (minérios, comida, combate...) para vender
-os itens dela por +10% no mercado durante 7 dias. Dá para ter duas ao mesmo tempo.
+**Licenses.** In Business › Licenses, buy a license for a category (ores, food, combat...) to sell its items for
++10% at the market for 7 days. You can hold two at a time.
 
-## Banco, empréstimos e ações
+## Bank, loans and stocks
 
-- **Conta corrente.** O dinheiro guardado não se perde quando você morre. Os dividendos e o faturamento das
-  lojas caem direto nela.
-- **Empréstimos** com juros compostos por hora. O limite depende da reputação. Se a dívida vencer, o banco
-  cobra da conta, os juros sobem e você perde reputação.
-- **Renda fixa.** Aplique da conta por 1, 3 ou 7 dias e receba um rendimento garantido no vencimento. Não
-  dá para sacar antes.
-- **Seguro de vida.** Paga-se uma diária e, ao morrer, a perda do bolso cai de 90% para 30% até o valor
-  coberto pelo plano.
-- **Bolsa de valores.** Empresas fictícias ligadas aos setores do mercado. O preço das ações acompanha o setor
-  e os eventos. Muitas pagam **dividendos diários**, calculados num "mês" curto de 7 dias de jogo.
+- **Checking account.** Money kept here is not lost when you die. Dividends and shop income go straight into it.
+- **Loans** with hourly compound interest. The limit depends on your reputation. If the debt goes overdue, the
+  bank collects from your account, the interest rises and you lose reputation.
+- **Fixed income.** Invest from your account for 1, 3 or 7 days and get a guaranteed return at the end. You can't
+  withdraw early.
+- **Life insurance.** You pay a daily fee and, when you die, the loss from your pocket drops from 90% to 30%, up to
+  the amount covered by the plan.
+- **Stock market.** Fictional companies tied to the market's sectors. Share prices follow the sector and the
+  events. Many pay **daily dividends**, based on a short "month" of 7 in-game days.
 
-## Lojas de baú
+## Chest shops
 
-A partir do nível 4 da carreira, abra um baú ou barril e clique em **Transformar em loja**, no alto da tela
-do baú. Escolha o **tipo de mercadoria** e pronto. Para fechar a loja, abra o baú e use **Fechar loja** no
-painel do dono.
+From career level 4, open a chest or barrel and click **Turn into shop** at the top of the chest screen. Pick the
+**type of goods** and you're done. To close the shop, open the chest and use **Close shop** in the owner panel.
 
-- **Tipo de mercadoria.** Cada loja aceita e vende uma categoria só (Minérios, Comida, Ferramentas...), inclusive
-  por funil, depósito e balcão. Trocar custa $100, no painel do dono; o que for de outro tipo fica no baú sem
-  vender. Lojas antigas recebem o tipo que mais têm em estoque, e a primeira troca delas é grátis.
-- **Limite.** Sem empresa, até 3 lojas, conforme o nível da carreira. Uma empresa tem vagas próprias, que
-  aumentam com o nível dela (veja Marcos). Acima do limite, as lojas mais novas ficam **paradas**: não vendem,
-  mas nada se perde.
+- **Type of goods.** Each shop accepts and sells a single category (Ores, Food, Tools...), including through
+  hoppers, storage and the buying counter. Changing it costs $100, in the owner panel; items of another type stay
+  in the chest unsold. Old shops get the type they have the most of in stock, and their first change is free.
+- **Limit.** Without a company, up to 3 shops, depending on your career level. A company has its own slots, which
+  grow with its level (see Milestones). Above the limit, the newest shops are **paused**: they don't sell, but
+  nothing is lost.
+- **Customers** show up every hour and buy from the stock. More of them come with a high level, a nearby village,
+  an ATM next to the shop, loyal regulars and newspaper ads. Only half of the customers buy. Each one brings a
+  budget (around $20, sometimes much more): they take many units of cheap items (up to 32, or half a stack) and few
+  of expensive ones. An item that costs more than the budget takes longer and only sells now and then. When it
+  does, you get a golden **Big sale!** notice with a sound. A shop sells at most 64 items per hour.
+- **A screen just for the owner.** It shows the income of the last 24 hours, profit, customers, loyalty and markup.
+  The markup can be set for the whole shop or per item (scroll the mouse wheel over it).
+- **Selling to other players.** If you turn this on, other players buy from your shop on a dedicated screen, paying
+  from their pocket, and the money goes to your account.
+- **Protection.** Only the owner (or a sneaking op) can open, break and manage the shop. Explosions don't destroy
+  shops and hoppers can't pull items out of them.
+- **Automatic sign.** A floating label shows the owner and the featured item.
+- **Weekly shopkeeper ranking.** The 3 highest earners of the week win prizes, and 1st place gets an advancement.
 
-- **Clientes** aparecem a cada hora e compram do estoque. Mais clientes vêm com nível alto, uma vila por
-  perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal. Só metade dos clientes compra. Cada um traz
-  um orçamento (em torno de $20, às vezes bem mais): leva muitas unidades do que é barato (até 32, ou meia
-  pilha) e poucas do que é caro. Item mais caro que o orçamento demora para sair, só de vez em quando. Quando
-  sai, vem um aviso dourado de **Venda grande!** com som. Uma loja vende no máximo 64 itens por hora.
-- **Tela própria para o dono.** Mostra o faturamento das últimas 24 horas, o lucro, os clientes, a fidelidade
-  e a margem de lucro. A margem pode ser definida para a loja inteira ou para cada item (role o mouse sobre
-  ele).
-- **Venda para outros jogadores.** Se você ativar essa opção, outros jogadores compram da sua loja por uma tela
-  própria, pagando do bolso, e o dinheiro cai na sua conta.
-- **Proteção.** Só o dono (ou um op agachado) abre, quebra e gerencia a loja. Explosões não destroem lojas e
-  funis não puxam itens delas.
-- **Indicador automático.** Um letreiro flutuante mostra o dono e o item em destaque.
-- **Ranking semanal de lojistas.** Os 3 que mais faturam na semana ganham prêmios, e o 1º ganha uma conquista.
+### Shop upgrades
 
-### Melhorias da loja
+The **Upgrades** tab in the owner panel sells three items. Each is paid once per shop and has an on/off button.
+Closing the shop refunds 50% of what was paid.
 
-No painel do dono, a aba **Melhorias** vende três itens. Cada um é pago uma vez por loja e tem um botão de
-ligar e desligar. Fechar a loja devolve 50% do que foi pago.
+- **Storage ($2,500).** Click **Pick** and then the chest (within 8 blocks of the shop). It restocks the shop every
+  hour and after each sale to players, up to 2 stacks of each item. It is locked and protected like the shop.
+- **Storefront ($500).** Seven color and ornament styles for the label.
+- **Buying counter ($6,000).** The shop buys items from other players. You set the item, price and quantity, in up to
+  6 offers, and whether the shop **resells** or **keeps** what it buys. The money comes from your account; in a
+  company shop it comes from the company's cash, with a cap of 3x the fair price, and the counter stops while there
+  is a loan. The owner and company members can't sell to their own shop.
 
-- **Depósito ($2.500).** Clique em **Escolher** e depois no baú (até 8 blocos da loja). Ele repõe a loja a cada
-  hora e depois de cada venda a jogadores, até 2 pilhas de cada item. Fica trancado e protegido como a loja.
-- **Fachada ($500).** Sete estilos de cor e enfeite para o letreiro.
-- **Balcão de compras ($6.000).** A loja compra itens de outros jogadores. Você define item, preço e quantidade,
-  em até 6 ofertas, e se a loja **revende** ou **guarda** o que comprar. O dinheiro sai da sua conta; numa loja de
-  empresa, sai do caixa, com teto de 3x o preço justo, e o balcão para enquanto houver empréstimo. O dono e os
-  membros da empresa não vendem para a própria loja.
+## Land
 
-## Terrenos
+In the market's **Land** tab, a map shows the chunks around you. Click a free chunk and buy it. Each plot is the whole
+chunk, from the bottom of the world to the sky. Everything is done on screen, with no commands.
 
-Na aba **Terras** do mercado, um mapa mostra os chunks em volta de você. Clique em um chunk livre e compre.
-Cada terreno é o chunk inteiro, do fundo do mundo até o céu. Tudo é feito pela tela, sem comandos.
+- **Protection.** Only the owner and their friends can break, place, open chests, use buckets and touch animals, item
+  frames and armor stands. Explosions don't destroy blocks on the plot. Shops, the ATM and bells stay open to
+  visitors.
+- **Friends.** In **My plots**, type the name of an online player and click Add. They can then build on all your
+  plots.
+- **Price.** The first chunk costs $150 and each extra one costs 20% more. Selling refunds 50% of what was paid, to
+  your account.
+- **Land tax.** $2 per plot for every 24 hours you are online, taken from your account and, if that isn't enough,
+  your pocket. Without money it becomes debt; after 3 unpaid charges, the newest plot is lost.
+- **Structures.** You can't buy villages, pillager outposts, mansions, temples, witch huts, igloos, monuments or
+  ruined portals, nor the chunks around them. Underground structures (mineshafts, ancient cities, strongholds) don't
+  block buying.
+- **Admin.** An operator sees the **Release plot** button when selecting another player's plot on the map. The owner
+  gets the normal refund.
+- **Border.** With the **Borders** button in the Map tab on (it is off by default), a fence of particles marks plot
+  edges up to 14 blocks away from you: green for yours, blue for a friend's, red for someone else's.
+- **Upgrades.** Adjacent plots (side by side) with the same owner form an **estate** and pay for each upgrade only
+  once. A separate plot is another estate and pays again. All of them have an on/off button:
+  - **Lighting ($2,000).** Monsters don't spawn there, even in the dark. Spawners keep working.
+  - **Welcome sign ($500).** Your own message, up to 40 characters, for anyone who enters.
+  - **Travel point ($10,000).** Near any ATM, the **Travel** tab takes you, your friends and members of the plot's
+    company to the point. Each trip costs $20, plus $1 per 100 blocks or $100 to change dimension. It doesn't work in
+    combat.
+  - Selling the last plot of the estate refunds 50% of the upgrades. If you sell only part of it, they stay with the
+    rest.
+- When you enter someone's plot, the action bar shows whose it is.
 
-- **Proteção.** Só o dono e os amigos dele quebram, colocam, abrem baús, usam baldes e mexem em animais,
-  molduras e suportes de armadura. Explosões não destroem blocos do terreno. Lojas, o Caixa e sinos continuam
-  abertos para visitantes.
-- **Amigos.** Em **Meus terrenos**, digite o nome de um jogador online e clique em Adicionar. Ele passa a
-  construir em todos os seus terrenos.
-- **Preço.** O primeiro chunk custa $150 e cada um a mais custa 20% a mais. Vender devolve 50% do que foi
-  pago, na conta.
-- **IPTU.** $2 por terreno a cada 24 horas com você online, cobrados da conta e, se faltar, do bolso. Sem
-  dinheiro, vira dívida; depois de 3 cobranças sem pagar, o terreno mais novo é perdido.
-- **Estruturas.** Não dá para comprar vilas, postos pillager, mansões, templos, cabanas de bruxa, iglus,
-  monumentos e portais em ruínas, nem o chunk em volta deles. Estruturas no subsolo (minas abandonadas,
-  ancient city, fortalezas) não bloqueiam.
-- **Admin.** Um operador vê o botão **Liberar terreno** ao escolher o terreno de outro jogador no mapa. O dono
-  recebe a devolução normal.
-- **Borda.** Ligando o botão **Bordas** da aba Mapa (vem desligado), uma cerca de partículas marca a divisa
-  dos terrenos a até 14 blocos de você: verde no seu, azul no de amigo, vermelho no de outro.
-- **Melhorias.** Terrenos encostados (lado a lado) do mesmo dono formam uma **propriedade** e pagam cada melhoria
-  uma vez só. Um terreno separado é outra propriedade e paga de novo. Todas têm botão de ligar e desligar:
-  - **Iluminação ($2.000).** Monstros não nascem ali, nem no escuro. Geradores continuam funcionando.
-  - **Boas-vindas ($500).** Uma mensagem sua, de até 40 letras, para quem entra.
-  - **Ponto de viagem ($10.000).** Perto de qualquer Caixa, a aba **Viagens** leva você, seus amigos e membros da
-    empresa do terreno até o ponto. Cada viagem custa $20, mais $1 a cada 100 blocos ou $100 para mudar de
-    dimensão. Não funciona em combate.
-  - Vender o último terreno da propriedade devolve 50% das melhorias. Se você vender só uma parte, elas ficam com
-    o resto.
-- Ao entrar no terreno de alguém, a barra de ação mostra de quem é.
+## Companies
 
-## Empresas
+In **Business › Company**, anyone who reached career level 8 can open a company for $500 (account and, if needed,
+pocket). Everything is done on screen. Each player belongs to only one company.
 
-Em **Negócios › Empresa**, quem chegou ao nível 8 da carreira abre uma empresa por $500 (conta e, se faltar,
-bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
+- **Specialty.** When opening it, pick the type of product (Ores, Food, Tools...). Company shops sell those products
+  for 15% more to NPC customers, and customers look for them 2x as often. Every company shop also gets +1 customer
+  per hour.
+- **Sub-area.** Also pick a second category, different from the main one, which earns +10%. The owner changes it by
+  clicking it at the top of the tab; the change costs $100 from the company's cash.
+- **Cash.** Linked shops pay into the company's cash (NPC customers and player purchases). Any member can deposit;
+  only the CEO and COO can withdraw, to their own account, with a 5% fee.
+- **Shops and plots.** Each member links their own shops and plots in the tab's list. Linked shops can be opened and
+  restocked by all members; managers can also change markups. All members can build on linked plots. The map shows
+  company plots in gold, with the company's name.
+- **Shops on company land.** A linked shop on a linked plot gets +1 customer per hour. **Shopping center:** with 3
+  different shop types on the same group of adjacent company plots, every shop there gets another +1; with 5 types,
+  +2. Only open, stocked shops count. While the company's land tax is overdue, the bonus stops until the debt is paid.
+- **Company land tax.** Linked plots pay the normal land tax, taken from the cash every 24 h with a member online.
+  Without money it becomes debt; after 3 unpaid charges, the newest plot goes back to being only its owner's (nobody
+  loses the plot).
+- **Members.** The owner and managers invite online players (up to 10, counting invites); the invited player accepts
+  in the same tab. The owner promotes employees to manager. Anyone who leaves or is removed takes their shops and
+  plots back.
+- **Milestones (★).** A company has 10 levels, from Startup to Empire. To level up, it meets the goals of the next
+  level: total sales, and linked shops and plots. Other members are not required. The tab shows the progress of each
+  goal. Each level gives a prize to the cash and perks that add up: more bonus on the main area and the sub-area, more
+  customers per hour, more member slots, a lower withdrawal fee and a higher loan limit. Level-ups are announced to
+  everyone in chat.
 
-- **Especialidade.** Ao abrir, escolha o tipo de produto (Minérios, Comida, Ferramentas...). As lojas da
-  empresa vendem esses produtos 15% mais caro aos clientes NPC, e os clientes procuram esses itens 2x mais.
-  Toda loja da empresa ainda recebe +1 cliente por hora.
-- **Sub-área.** Escolha também uma segunda categoria, diferente da principal, que rende +10%. O dono troca
-  a sub-área clicando nela no topo da aba; a troca custa $100 do caixa da empresa.
-- **Caixa.** Lojas vinculadas pagam no caixa da empresa (clientes NPC e compras de jogadores). Qualquer membro
-  faz aporte; só o dono saca, para a conta dele, com taxa de 5%.
-- **Lojas e terrenos.** Cada membro vincula as próprias lojas e terrenos na lista da aba. Lojas vinculadas
-  podem ser abertas e repostas por todos os membros; gerentes também mudam as margens. Em terrenos
-  vinculados, todos os membros constroem. O mapa mostra os terrenos da empresa em dourado, com o nome dela.
-- **Loja em terreno da empresa.** Loja vinculada que fica num terreno vinculado recebe +1 cliente por hora.
-  **Centro comercial:** com 3 tipos de loja diferentes no mesmo conjunto de terrenos vizinhos da empresa, cada loja
-  dali recebe mais +1; com 5 tipos, +2. Só contam lojas abertas e com estoque. Com o IPTU da empresa atrasado, o
-  bônus para até a dívida ser paga.
-- **IPTU da empresa.** Terrenos vinculados pagam o IPTU normal, tirado do caixa a cada 24 h com algum membro
-  online. Sem dinheiro, vira dívida; depois de 3 cobranças sem pagar, o terreno mais novo volta a ser só do
-  dono (ninguém perde o terreno).
-- **Membros.** Dono e gerentes convidam jogadores online (até 10 contando convites); o convidado aceita na
-  mesma aba. O dono promove funcionários a gerente. Quem sai ou é removido leva as lojas e terrenos de volta.
-- **Marcos (★).** A empresa tem 10 níveis, de Startup a Império. Para subir, cumpre as metas do próximo nível:
-  vendas totais, lojas e terrenos vinculados. Não é preciso ter outros membros. A aba mostra o progresso de cada meta. Cada
-  nível dá um prêmio no caixa e melhorias que se somam: mais bônus na área principal e na sub-área, mais
-  clientes por hora, mais vagas de membro, taxa de saque menor e limite de empréstimo maior. A subida é
-  anunciada no chat para todos.
-
-  | Nível | Nome | Vendas totais | Lojas (meta) | Terrenos | Prêmio | Limite de lojas |
+  | Level | Name | Total sales | Shops (goal) | Plots | Prize | Shop limit |
   |---|---|---|---|---|---|---|
   | 1 | Startup | — | — | — | — | 3 |
-  | 2 | Pequena empresa | $1.000 | 2 | 0 | $100 | 4 |
-  | 3 | Comércio local | $4.000 | 3 | 0 | $250 | 5 |
-  | 4 | Empresa regional | $12.000 | 4 | 1 | $500 | 6 |
-  | 5 | Rede de lojas | $25.000 | 5 | 1 | $800 | 8 |
-  | 6 | Grande empresa | $50.000 | 6 | 2 | $1.200 | 10 |
-  | 7 | Corporação | $90.000 | 8 | 2 | $1.800 | 12 |
-  | 8 | Conglomerado | $150.000 | 10 | 3 | $2.500 | 13 |
-  | 9 | Multinacional | $240.000 | 11 | 3 | $3.500 | 14 |
-  | 10 | Império | $360.000 | 12 | 4 | $5.000 | 15 |
-- **Contratos.** CEO e COO digitam o nome do jogador em Membros e montam a proposta: cargo, salário próprio (em
-  branco vale o do cargo), prazo em dias, comissão e multa. O jogador vê tudo antes de aceitar. Para renegociar,
-  clique no nome do membro; o contrato novo só vale quando ele aceitar. Gerentes só enviam o convite simples.
-  - **Comissão:** % do que as lojas da empresa venderem das unidades que a pessoa repôs. Tirar e devolver itens
-    da empresa não gera comissão.
-  - **Saída:** o caixa paga o salário atrasado, e quem encerrar antes do prazo paga a multa, até onde tiver
-    dinheiro. No fim do prazo a pessoa continua na empresa com o salário do cargo.
-- **Registro de itens.** Em Relatório › Itens, a chefia vê quem colocou e tirou itens das lojas e dos depósitos da
-  empresa. Só o dono da loja pode quebrar o baú dela ou do depósito.
-- **Relatório.** Gráfico do faturamento hora a hora nas últimas 24 h e ranking das lojas da empresa.
-- **Salários.** O dono define um salário diário para gerentes e outro para funcionários. Ele é pago do caixa
-  à meia-noite do mercado, direto na conta. Se faltar caixa, a empresa fica devendo e paga isso primeiro no
-  dia seguinte. Salário é renda: paga imposto de renda como lojas, contratos e dividendos.
-- **Banco.** Empréstimo empresarial de até 3× as vendas das últimas 24 h, que vai para o caixa. Os juros são
-  de 6% ao dia, como o empréstimo pessoal, e as parcelas saem do caixa por 7 dias. Enquanto a empresa deve,
-  ninguém saca do caixa. Com parcela atrasada, os dividendos também param.
-- **Bolsa (IPO).** Com $2.000 em vendas totais, o dono abre o capital por $500 do caixa e oferece até 49% de
-  1.000 ações. Elas aparecem em **Finanças › Ações** com ⌂ antes do nome. O preço é (caixa - dívida + 7 dias de
-  vendas) ÷ 1.000, e sobe ou desce até 25% conforme as vendas crescem ou caem em relação ao dia anterior. Quem compra paga o caixa da empresa; quem vende recebe do caixa. O dono escolhe quanto das
-  vendas do dia vira dividendo (até 50%), pago à meia-noite aos acionistas.
-  **Investidores NPC** também negociam a cada hora, mas em uma hora não colocam mais que 1/24 das vendas do dia. Com vendas subindo e dividendos altos, eles compram, e o
-  dinheiro entra no caixa. Com vendas caindo ou empréstimo atrasado, eles vendem, e a empresa paga com o
-  caixa. A aba Bolsa mostra quantas ações eles têm, o humor deles e o que fizeram na última hora.
-- **CEO e COO.** Quem abre a empresa é o CEO. Na lista de membros, o CEO pode nomear um membro como **COO**,
-  o segundo dono. O COO faz tudo que o CEO faz: saca do caixa, define salários, pega empréstimo, abre capital,
-  escolhe dividendos, troca a sub-área e promove ou rebaixa gerentes. Só o CEO fecha a empresa e escolhe ou
-  tira o COO, e só pode haver um. Nomear outro COO faz o atual voltar a gerente. O COO pode sair da empresa
-  normalmente. CEO e COO não podem comprar ações da própria empresa.
-- **Fechar.** O CEO fecha a empresa com dois cliques. O empréstimo é quitado e as ações do público são
-  recompradas pelo caixa; o resto vai para a conta do dono e tudo é desvinculado.
+  | 2 | Small business | $1,000 | 2 | 0 | $100 | 4 |
+  | 3 | Local trade | $4,000 | 3 | 0 | $250 | 5 |
+  | 4 | Regional company | $12,000 | 4 | 1 | $500 | 6 |
+  | 5 | Store chain | $25,000 | 5 | 1 | $800 | 8 |
+  | 6 | Large company | $50,000 | 6 | 2 | $1,200 | 10 |
+  | 7 | Corporation | $90,000 | 8 | 2 | $1,800 | 12 |
+  | 8 | Conglomerate | $150,000 | 10 | 3 | $2,500 | 13 |
+  | 9 | Multinational | $240,000 | 11 | 3 | $3,500 | 14 |
+  | 10 | Empire | $360,000 | 12 | 4 | $5,000 | 15 |
+- **Contracts.** The CEO and COO type the player's name in Members and put together the offer: role, personal salary
+  (blank uses the role's), term in days, commission and penalty. The player sees everything before accepting. To
+  renegotiate, click the member's name; the new contract only counts once they accept it. Managers can only send the
+  simple invite.
+  - **Commission:** a % of what company shops sell from the units that person stocked. Taking company items out and
+    putting them back earns no commission.
+  - **Leaving:** the cash pays any overdue salary, and whoever ends the contract early pays the penalty, as far as
+    their money goes. When the term ends, the person stays in the company on the role's salary.
+- **Item log.** In Report › Items, the management sees who added and took items from the company's shops and storage.
+  Only the shop's owner can break its chest or its storage chest.
+- **Report.** An hour-by-hour income chart for the last 24 h and a ranking of the company's shops.
+- **Salaries.** The owner sets one daily salary for managers and another for employees. It is paid from the cash at
+  market midnight, straight to their accounts. If the cash runs short, the company owes it and pays it first the next
+  day. Salary is income: it pays income tax like shops, contracts and dividends.
+- **Bank.** A business loan of up to 3× the sales of the last 24 h, which goes into the cash. Interest is 6% a day,
+  like the personal loan, and the installments come out of the cash for 7 days. While the company owes, nobody can
+  withdraw from the cash. With an overdue installment, dividends stop too.
+- **Going public (IPO).** With $2,000 in total sales, the owner takes the company public for $500 from the cash and
+  offers up to 49% of 1,000 shares. They appear in **Finance › Stocks** with ⌂ before the name. The price is (cash -
+  debt + 7 days of sales) ÷ 1,000, and moves up or down by as much as 25% as sales grow or fall compared with the
+  previous day. Buyers pay into the company's cash; sellers are paid from it. The owner chooses how much of the day's
+  sales becomes dividends (up to 50%), paid to shareholders at midnight.
+  **NPC investors** also trade every hour, but in one hour they never put in more than 1/24 of the day's sales. With
+  rising sales and high dividends they buy, and the money goes into the cash. With falling sales or an overdue loan
+  they sell, and the company pays from the cash. The Stocks tab shows how many shares they hold, their mood and what
+  they did in the last hour.
+- **CEO and COO.** Whoever opens the company is the CEO. In the member list, the CEO can name a member **COO**, the
+  second owner. The COO can do everything the CEO does: withdraw from the cash, set salaries, take loans, go public,
+  choose dividends, change the sub-area and promote or demote managers. Only the CEO can close the company and choose
+  or remove the COO, and there can be only one. Naming another COO makes the current one a manager again. The COO can
+  leave the company normally. The CEO and COO can't buy shares of their own company.
+- **Closing.** The CEO closes the company with two clicks. The loan is paid off and the public's shares are bought back
+  with the cash; the rest goes to the owner's account and everything is unlinked.
 
-## Transferências
+## Transfers
 
-Em **Finanças › Transferir**, escolha um jogador na lista (online primeiro; dá para buscar pelo nome), digite o
-valor e escolha se sai do bolso ou da conta. O botão pede um segundo clique para confirmar. O dinheiro cai na
-conta corrente de quem recebe, mesmo offline, e a pessoa é avisada se estiver online. Não tem taxa e funciona
-em qualquer lugar. O máximo é $1.000.000 por transferência, e toda transferência fica registrada no log do
-servidor.
+In **Finance › Transfer**, pick a player from the list (online first; you can search by name), type the amount and
+choose whether it comes from your pocket or your account. The button asks for a second click to confirm. The money
+lands in the recipient's checking account, even if they are offline, and they are notified if online. There is no fee
+and it works anywhere. The maximum is $1,000,000 per transfer, and every transfer is recorded in the server log.
 
-## Impostos e Banco Central
+## Taxes and Central Bank
 
-Para a economia não inflar, o dinheiro que os NPCs pagam é tributado, e o imposto sai do jogo. Tudo aparece em
-**Finanças › Impostos**.
+To keep the economy from inflating, the money NPCs pay is taxed, and the tax leaves the game. Everything is shown in
+**Finance › Taxes**.
 
-- **Vendas ao mercado.** De 0% a 8%, descontado na hora (a tela de venda já mostra o total líquido).
-- **Imposto de renda.** Sobre a renda do dia vinda de lojas, contratos e dividendos. Isento até $50 por dia;
-  de 5% a 10% até $250 e o dobro acima disso. A isenção volta na virada do dia.
-- **Empresas.** De 2% a 6% do que clientes NPC pagam às lojas da empresa.
-- **Fortuna.** Até 0,2% por dia do saldo da conta acima de $5.000.
-- **Banco Central.** Todo dia mede quanto o dinheiro por jogador ativo cresceu e usa a média dos últimos 3 dias,
-  para que um dia atípico não mude os impostos. Acima da meta (3% ao dia), a "pressão" sobe um degrau de 5% e todas as alíquotas sobem juntas; abaixo da metade da meta, descem. Com pressão alta,
-  a renda fixa também paga menos juros. As decisões saem no chat e na Gazeta.
-- **Relatório da economia.** Todo dia o log do servidor mostra quanto dinheiro foi criado e destruído e de onde
-  veio: mercado, lojas, contratos, dividendos, juros, prêmios, investidores NPC, terras, empresas e fortuna. Use
-  esse relatório para ajustar o `settings.json` com números reais.
-- **Correção monetária.** Terrenos, licenças e abrir ou mudar empresa acompanham o dinheiro médio por jogador
-  (nunca abaixo do preço base, até 5×).
-- Tudo pode ser ajustado ou desligado por datapack (`taxes` no `settings.json`).
+- **Market sales.** From 0% to 8%, deducted right away (the selling screen already shows the net total).
+- **Income tax.** On the day's income from shops, contracts, salaries and dividends. Exempt up to $50 a day; from 5% to
+  10% up to $250, and double that above it. The exemption resets at the turn of the day.
+- **Companies.** From 2% to 6% of what NPC customers pay to company shops.
+- **Wealth.** Up to 0.2% a day of the account balance above $5,000.
+- **Central Bank.** Every day it measures how much the money per active player has grown and uses the average of the
+  last 3 days, so one unusual day doesn't change taxes. Above the target (3% a day), the "pressure" goes up one 5%
+  step and all rates rise together; below half the target, they fall. With high pressure, fixed income also pays less
+  interest. Decisions appear in chat and in the Gazette.
+- **Economy report.** Every day the server log shows how much money was created and destroyed and where it came from:
+  market, shops, contracts, dividends, interest, prizes, NPC investors, land, companies and wealth. Use this report to
+  tune `settings.json` with real numbers.
+- **Price indexation.** Plots, licenses and opening or changing a company follow the average money per player (never
+  below the base price, up to 5×).
+- Everything can be adjusted or turned off by datapack (`taxes` in `settings.json`).
 
-## Jornal diário
+## Daily newspaper
 
-A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no mercado.
+A new edition comes out every in-game day. Open it with `/news` or the button in the market.
 
-- **De graça:** classificados das lojas dos jogadores e coluna social (ranking, campeões).
-- **Edição completa (paga):**
-  - maiores altas e quedas do dia;
-  - item mais vendido;
-  - destaques da bolsa;
-  - item para ficar de olho;
-  - vitrine de raridades e leilões;
-  - o **boato do dia**, um evento que pode acontecer amanhã.
-- Os boatos têm fonte confiável ou de taverna, e alguns são falsos. Quem acredita no boato certo sai na frente.
-- **Classificados.** Anuncie sua loja por 24 horas para ganhar destaque e +1 cliente por hora.
+- **Free:** classifieds for player shops and the social column (ranking, champions).
+- **Full edition (paid):**
+  - the day's biggest gainers and losers;
+  - the best-selling item;
+  - stock market highlights;
+  - an item to keep an eye on;
+  - a showcase of rarities and auctions;
+  - the **rumor of the day**, an event that may happen tomorrow.
+- Rumors come from a reliable source or from the tavern, and some are false. Those who believe the right rumor get
+  ahead.
+- **Classifieds.** Advertise your shop for 24 hours to stand out and get +1 customer per hour.
 
-## Personalizar telas
+## Customize screens
 
-O botão **⚙**, no canto direito da tela do mercado, abre as preferências. Elas valem na hora, ficam salvas só no
-computador do jogador (`config/cmsj_economy-client.json`) e servem em qualquer mundo ou servidor.
+The **⚙** button, on the right side of the market screen, opens the preferences. They apply right away, are saved only
+on the player's computer (`config/cmsj_economy-client.json`) and work in any world or server.
 
-- **Temas:** Escuro, Claro, Vanilla, Nether, Oceano e Contraste, no mercado e nas telas das lojas. O jornal mantém
-  o visual próprio.
-- **Cor de destaque:** muda títulos e abas.
-- **Alta e queda:** verde e vermelho, ou azul e laranja para daltônicos (vale também no mapa de terrenos).
-- **Aba inicial:** Mercado, Empresa, Lojas ou a última usada. O Caixa continua abrindo no Banco.
-- **Contratos na tela do jogo:** escolha o canto ou esconda.
+- **Themes:** Dark, Light, Vanilla, Nether, Ocean and Contrast, in the market and the shop screens. The newspaper keeps
+  its own look.
+- **Accent color:** changes titles and tabs.
+- **Up and down:** green and red, or blue and orange for colorblind players (also used on the land map).
+- **Starting tab:** Market, Company, Shops or the last one used. The ATM still opens on the Bank.
+- **Contracts on the game screen:** pick a corner or hide them.
 
 ## Multiplayer
 
-- O quadro de contratos cresce com o número de jogadores online.
-- Prazos de contratos, juros de empréstimos e o IPTU dos terrenos só correm enquanto o dono está online.
-- Jogadores compram uns dos outros pelas lojas de baú.
-- Ranking semanal e jornal compartilhados por todos.
+- The contract board grows with the number of players online.
+- Contract deadlines, loan interest and land tax only run while the owner is online.
+- Players buy from each other through chest shops.
+- The weekly ranking and the newspaper are shared by everyone.
 
-## Comandos
+## Commands
 
-| Comando | Quem | O que faz |
+| Command | Who | What it does |
 |---|---|---|
-| `/mercado` · `/market` | todos | Abre o mercado (atalho: **M**) |
-| `/balance [jogador]` | todos | Mostra o saldo do bolso e da conta |
-| `/pay <jogador> <valor>` | todos | Transfere dinheiro |
-| `/lojas` · `/shops` | todos | Lista suas lojas e o ranking semanal |
-| `/jornal` · `/news` | todos | Abre o jornal do dia |
-| `/jornal novaedicao` | op | Fecha a edição agora e sorteia um novo boato |
-| `/leilao` | op | Abre um leilão agora |
-| `/economia catalogo` | op | Mostra quantos itens o mercado tem |
-| `/economia item <id>` | op | Mostra categoria, preço base e ágio de um item |
-| `/economia config` | op | Mostra o que o `settings.json` mudou em relação ao padrão |
-| `/economia eventos` | op | Lista os eventos sazonais e quando cada um acontece |
+| `/market` · `/mercado` | everyone | Opens the market (shortcut: **M**) |
+| `/balance [player]` | everyone | Shows the pocket and account balance |
+| `/pay <player> <amount>` | everyone | Transfers money |
+| `/shops` · `/lojas` | everyone | Lists your shops and the weekly ranking |
+| `/news` · `/jornal` | everyone | Opens the newspaper of the day |
+| `/jornal novaedicao` | op | Closes the edition now and draws a new rumor |
+| `/leilao` | op | Opens an auction now |
+| `/economia catalogo` | op | Shows how many items the market has |
+| `/economia item <id>` | op | Shows an item's category, base price and premium |
+| `/economia config` | op | Shows what `settings.json` changed from the defaults |
+| `/economia eventos` | op | Lists the seasonal events and when each one happens |
 
-## Personalização por datapack
+## Datapack customization
 
-Quase tudo pode ser ajustado por datapack, sem recompilar. Os dados são relidos com `/reload`.
+Almost everything can be adjusted by datapack, without recompiling. The data is reloaded with `/reload`.
 
-- **Eventos sazonais:** crie eventos com data marcada que mudam preços de compra ou venda.
-- **Catálogo do mercado:** adicione itens (inclusive de outros mods, por id ou por tag), mude preços e remova
-  itens.
+- **Seasonal events:** create dated events that change buying or selling prices.
+- **Market catalog:** add items (including from other mods, by id or by tag), change prices and remove items.
 - **`settings.json`:**
-  - juros e prazo dos empréstimos;
-  - perda ao morrer e saldo inicial;
-  - chance de eventos e limites de preço;
-  - tamanho do quadro de contratos;
-  - prêmios do ranking;
-  - preços do jornal;
-  - prazos e taxas da renda fixa, planos de seguro e licenças;
-  - preço, IPTU, limite e dimensões dos terrenos.
+  - loan interest and term;
+  - loss on death and starting balance;
+  - event chance and price limits;
+  - contract board size;
+  - ranking prizes;
+  - newspaper prices;
+  - fixed income terms and rates, insurance plans and licenses;
+  - land price, tax, limit and dimensions.
 
-  Cada datapack traz só o que quer mudar.
+  Each datapack only includes what it wants to change.
 - **Tags:**
-  - `shop_containers`: blocos que podem virar loja;
-  - `not_sellable`: itens proibidos no mercado;
-  - `village_poi`: o que conta como vila.
+  - `shop_containers`: blocks that can become a shop;
+  - `not_sellable`: items banned from the market;
+  - `village_poi`: what counts as a village.
 
-Guia completo com exemplos: **[docs/datapacks.md](docs/datapacks.md)**.
+Full guide with examples: **[docs/datapacks.md](docs/datapacks.md)**.
 
-## Instalação
+## Installation
 
-1. Instale o [Fabric Loader](https://fabricmc.net/use/) **0.20.1 ou mais novo** para Minecraft **26.4**.
-2. Coloque na pasta `mods` o `.jar` do CMSJ Economy e o [Fabric API](https://modrinth.com/mod/fabric-api).
-3. É preciso ter **Java 25 ou mais novo**.
+1. Install [Fabric Loader](https://fabricmc.net/use/) **0.20.1 or newer** for Minecraft **26.4**.
+2. Put the CMSJ Economy `.jar` and the [Fabric API](https://modrinth.com/mod/fabric-api) in the `mods` folder.
+3. You need **Java 25 or newer**.
 
-Em servidores, o mod precisa estar **no servidor e em todos os clientes**, por causa das telas próprias.
+On servers, the mod must be **on the server and on every client**, because of its custom screens.
 
-## Compilando o código
+## Building from source
 
 ```powershell
 ./gradlew.bat build
 ```
 
-O `.jar` fica em `build/libs/`. Para testar:
+The `.jar` ends up in `build/libs/`. To test:
 
-| Comando | O que abre |
+| Command | What it opens |
 |---|---|
-| `./gradlew.bat runClient` | Jogo com o mod |
-| `./gradlew.bat runServer` | Servidor de desenvolvimento |
+| `./gradlew.bat runClient` | The game with the mod |
+| `./gradlew.bat runServer` | A development server |
 
-O GitHub Actions também compila a cada push. O resultado fica na aba **Actions**, em "Artifacts".
+GitHub Actions also builds on every push. The result is in the **Actions** tab, under "Artifacts".
 
-**Estrutura do código** (`src/main/java/com/cmsj`):
+**Code structure** (`src/main/java/com/cmsj`):
 
-| Pasta | Conteúdo |
+| Folder | Contents |
 |---|---|
-| `market/` | Mercado, catálogo, eventos e leilões |
-| `contract/` | Contratos e reputação |
-| `career/` | Carreira, lojas de baú e ranking |
-| `bank/` | Conta corrente, empréstimos e bolsa |
-| `news/` | Jornal diário |
-| `data/` | Datapacks: catálogo, `settings.json` e tags |
-| `network/` | Pacotes entre servidor e cliente |
-| `src/client/` | Telas: mercado, lojas e jornal |
+| `market/` | Market, catalog, events and auctions |
+| `contract/` | Contracts and reputation |
+| `career/` | Career, chest shops and ranking |
+| `bank/` | Checking account, loans and stock market |
+| `firm/` | Player companies |
+| `land/` | Plots and their upgrades |
+| `tax/` | Taxes and Central Bank |
+| `news/` | Daily newspaper |
+| `data/` | Datapacks: catalog, `settings.json` and tags |
+| `network/` | Packets between server and client |
+| `src/client/` | Screens: market, shops and newspaper |
 
-## Créditos e licença
+## Credits and license
 
-- Modelo do bloco Caixa: **"Minecraft ATM"**, de **lol_nl**, licenciado sob
+- ATM block model: **"Minecraft ATM"**, by **lol_nl**, licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Código sob a licença **[MIT](LICENSE)**. Você pode usar, modificar, fazer addons e incluir o mod em
-  modpacks, desde que mantenha o aviso de copyright.
-- Feito por **celsorma102**.
+- Code under the **[MIT](LICENSE)** license. You may use it, modify it, make addons and include the mod in modpacks, as
+  long as you keep the copyright notice.
+- Made by **celsorma102**.
