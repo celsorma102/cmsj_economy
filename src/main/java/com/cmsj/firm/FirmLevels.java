@@ -17,7 +17,7 @@ import java.util.UUID;
 
 /**
  * Marcos da empresa: 10 níveis. Para subir, a empresa precisa cumprir todas as metas do próximo nível
- * (vendas totais, lojas vinculadas, membros e terrenos). Cada nível dá um prêmio no caixa e melhorias
+ * (vendas totais, lojas vinculadas e terrenos). O número de membros não conta: dá para subir jogando só. Cada nível dá um prêmio no caixa e melhorias
  * permanentes, que se somam.
  */
 public final class FirmLevels {
@@ -25,12 +25,12 @@ public final class FirmLevels {
 	}
 
 	/**
-	 * Um nível. Metas: {@code revenue} (centavos, vendas totais), {@code shops}, {@code members},
+	 * Um nível. Metas: {@code revenue} (centavos, vendas totais), {@code shops},
 	 * {@code plots}. Melhorias: {@code specialty}/{@code sub} (bônus a mais, fração), {@code customers}
 	 * (clientes/h), {@code slots} (membros a mais), {@code feeCut} (desconto na taxa de saque),
 	 * {@code loan} (limite de empréstimo a mais, em dias de vendas). {@code prize}: vai para o caixa.
 	 */
-	public record Level(String pt, String en, long revenue, int shops, int members, int plots, long prize,
+	public record Level(String pt, String en, long revenue, int shops, int plots, long prize,
 			double specialty, double sub, int customers, int slots, double feeCut, double loan) {
 		public String name() {
 			return Lang.t(pt, en);
@@ -47,6 +47,10 @@ public final class FirmLevels {
 			}
 			if (customers > 0) {
 				out.add(Lang.t("+" + customers + " cliente/h por loja", "+" + customers + " customer/h per shop"));
+			}
+			int index = LEVELS.indexOf(this);
+			if (index >= 0) {
+				out.add(Lang.t("Até " + SHOP_LIMITS[index] + " lojas na empresa", "Up to " + SHOP_LIMITS[index] + " company shops"));
 			}
 			if (slots > 0) {
 				out.add(Lang.t("+" + slots + " vaga(s) de membro", "+" + slots + " member slot(s)"));
@@ -65,16 +69,27 @@ public final class FirmLevels {
 	}
 
 	public static final List<Level> LEVELS = List.of(
-			new Level("Startup", "Startup", 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0),
-			new Level("Pequena empresa", "Small business", 100_000, 2, 1, 0, 10_000, 0.02, 0, 0, 1, 0, 0),
-			new Level("Comércio local", "Local trade", 400_000, 3, 2, 0, 25_000, 0, 0.02, 1, 0, 0, 0),
-			new Level("Empresa regional", "Regional company", 1_200_000, 4, 3, 1, 50_000, 0.02, 0, 0, 2, 0.01, 0),
-			new Level("Rede de lojas", "Store chain", 2_500_000, 5, 3, 1, 80_000, 0.03, 0.03, 0, 0, 0, 1.0),
-			new Level("Grande empresa", "Large company", 5_000_000, 6, 4, 2, 120_000, 0, 0, 1, 1, 0.01, 0),
-			new Level("Corporação", "Corporation", 9_000_000, 8, 5, 2, 180_000, 0.03, 0.02, 0, 2, 0, 1.0),
-			new Level("Conglomerado", "Conglomerate", 15_000_000, 10, 6, 3, 250_000, 0.05, 0, 0, 0, 0.01, 0),
-			new Level("Multinacional", "Multinational", 24_000_000, 11, 7, 3, 350_000, 0, 0.05, 1, 2, 0, 1.0),
-			new Level("Império", "Empire", 36_000_000, 12, 8, 4, 500_000, 0.05, 0.05, 1, 2, 0.01, 2.0));
+			new Level("Startup", "Startup", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+			new Level("Pequena empresa", "Small business", 100_000, 2, 0, 10_000, 0.02, 0, 0, 1, 0, 0),
+			new Level("Comércio local", "Local trade", 400_000, 3, 0, 25_000, 0, 0.02, 1, 0, 0, 0),
+			new Level("Empresa regional", "Regional company", 1_200_000, 4, 1, 50_000, 0.02, 0, 0, 2, 0.01, 0),
+			new Level("Rede de lojas", "Store chain", 2_500_000, 5, 1, 80_000, 0.03, 0.03, 0, 0, 0, 1.0),
+			new Level("Grande empresa", "Large company", 5_000_000, 6, 2, 120_000, 0, 0, 1, 1, 0.01, 0),
+			new Level("Corporação", "Corporation", 9_000_000, 8, 2, 180_000, 0.03, 0.02, 0, 2, 0, 1.0),
+			new Level("Conglomerado", "Conglomerate", 15_000_000, 10, 3, 250_000, 0.05, 0, 0, 0, 0.01, 0),
+			new Level("Multinacional", "Multinational", 24_000_000, 11, 3, 350_000, 0, 0.05, 1, 2, 0, 1.0),
+			new Level("Império", "Empire", 36_000_000, 12, 4, 500_000, 0.05, 0.05, 1, 2, 0.01, 2.0));
+
+	/** Lojas vinculadas que cada nível permite. Sempre dá para cumprir a meta de lojas do nível seguinte. */
+	private static final int[] SHOP_LIMITS = {3, 4, 5, 6, 8, 10, 12, 13, 14, 15};
+
+	public static int shopLimitAt(int level) {
+		return SHOP_LIMITS[Math.clamp(level, 1, SHOP_LIMITS.length) - 1];
+	}
+
+	public static int shopLimit(FirmData.Firm firm) {
+		return shopLimitAt(level(firm));
+	}
 
 	public static int max() {
 		return LEVELS.size();
@@ -158,10 +173,10 @@ public final class FirmLevels {
 
 	// ------------------------------------------------------------------ progresso
 
-	/** Contagens atuais para as metas: lojas vinculadas, membros e terrenos vinculados. */
-	public record Progress(long revenue, int shops, int members, int plots) {
+	/** Contagens atuais para as metas: lojas e terrenos vinculados. */
+	public record Progress(long revenue, int shops, int plots) {
 		public boolean meets(Level l) {
-			return revenue >= l.revenue() && shops >= l.shops() && members >= l.members() && plots >= l.plots();
+			return revenue >= l.revenue() && shops >= l.shops() && plots >= l.plots();
 		}
 	}
 
@@ -180,7 +195,7 @@ public final class FirmLevels {
 				plots++;
 			}
 		}
-		return new Progress(firm.revenueTotal, shops, firm.members.size(), plots);
+		return new Progress(firm.revenueTotal, shops, plots);
 	}
 
 	/** Sobe de nível quantas vezes as metas permitirem; paga o prêmio e anuncia. */

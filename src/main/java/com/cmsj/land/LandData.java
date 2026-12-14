@@ -58,7 +58,7 @@ public class LandData extends SavedData {
 			this.boughtAt = boughtAt;
 		}
 
-		String key() {
+		public String key() {
 			return LandData.key(dimension, x, z);
 		}
 	}

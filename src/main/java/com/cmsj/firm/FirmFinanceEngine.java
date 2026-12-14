@@ -95,6 +95,80 @@ public final class FirmFinanceEngine {
 
 	// ------------------------------------------------------------------ salários
 
+	/** Salário de hoje; depois conta um dia do prazo do contrato. */
+	private static long daySalary(FirmData.Finance f, FirmData.Member m) {
+		long salary = f.salaryOf(m);
+		FirmData.Contract c = m.contract;
+		if (c.daysLeft() > 0) {
+			m.contract = c.daysLeft() == 1 ? FirmData.Contract.STANDARD
+					: new FirmData.Contract(c.role(), c.salary(), c.daysLeft() - 1, c.commission(), c.penalty());
+		}
+		return salary;
+	}
+
+	/** Avisa a comissão do dia e o fim do contrato. */
+	private static void endOfDay(MinecraftServer server, FirmData.Firm firm, UUID uuid, FirmData.Member m) {
+		if (m.commissionToday > 0) {
+			long today = m.commissionToday;
+			m.commissionToday = 0;
+			notify(server, uuid, () -> Lang.t("[Empresa] Suas comissões do dia: " + Economy.format(today) + ".",
+					"[Company] Your commissions today: " + Economy.format(today) + "."), ChatFormatting.GREEN);
+		}
+		if (m.contract.daysLeft() == 1) {
+			notify(server, uuid, () -> Lang.t("[Empresa] Seu contrato com " + firm.name + " terminou. Você continua na empresa, com o salário do cargo.",
+					"[Company] Your contract with " + firm.name + " ended. You stay in the company with the role's salary."), ChatFormatting.GOLD);
+			firm.members.forEach((id, other) -> {
+				if (FirmData.isOwner(other.role)) {
+					notify(server, id, () -> Lang.t("[Empresa] O contrato de " + m.name + " terminou. Envie outra proposta para renovar.",
+							"[Company] " + m.name + "'s contract ended. Send a new offer to renew it."), ChatFormatting.GOLD);
+				}
+			});
+		}
+	}
+
+	/** Paga um membro com o caixa (até onde der), com imposto de renda. Devolve o bruto pago. */
+	private static long payFromCash(MinecraftServer server, FirmData.Firm firm, UUID uuid, long cents) {
+		long paid = Math.clamp(cents, 0, Math.max(0, firm.cash));
+		if (paid > 0) {
+			firm.cash -= paid;
+			BankEngine.credit(server, uuid, paid - com.cmsj.tax.TaxEngine.incomeTax(server, uuid, paid));
+		}
+		return paid;
+	}
+
+	/** Comissão sobre {@code net}, o que as unidades repostas pelo membro renderam ao caixa. */
+	public static void commission(MinecraftServer server, FirmData.Firm firm, UUID uuid, long net) {
+		FirmData.Member m = firm.members.get(uuid);
+		if (m == null || FirmData.isOwner(m.role) || m.contract.commission() <= 0) {
+			return;
+		}
+		long paid = payFromCash(server, firm, uuid, net * m.contract.commission() / 100);
+		m.commissionToday += paid;
+		m.commissionTotal += paid;
+		FirmEngine.data(server).markDirty();
+	}
+
+	/**
+	 * Acerto de saída: o caixa paga o salário atrasado e quem encerrou o contrato antes do prazo paga a multa
+	 * ({@code fired}: foi a empresa). Cada lado paga até onde tem. Devolve {atrasado pago, multa paga}.
+	 */
+	static long[] settleExit(MinecraftServer server, FirmData.Firm firm, UUID uuid, FirmData.Member m, boolean fired) {
+		Long owed = firm.finance.owedSalary.remove(uuid);
+		long back = owed == null ? 0 : payFromCash(server, firm, uuid, owed);
+		long penalty = 0;
+		if (m.contract.hasPenalty()) {
+			if (fired) {
+				penalty = payFromCash(server, firm, uuid, m.contract.penalty());
+			} else {
+				penalty = com.cmsj.land.LandEngine.charge(server, uuid, m.contract.penalty(), true, "empresas");
+				com.cmsj.tax.TaxEngine.flow(server, "empresas", penalty); // não sai do jogo: vai para o caixa
+				firm.cash += penalty;
+			}
+		}
+		m.contract = FirmData.Contract.STANDARD;
+		return new long[] {back, penalty};
+	}
+
 	public static FirmEngine.Result setSalary(ServerPlayer player, int role, long cents) {
 		MinecraftServer server = player.level().getServer();
 		FirmData.Firm firm = FirmEngine.of(server, player.getUUID());
@@ -414,7 +488,8 @@ public final class FirmFinanceEngine {
 		// 2) Salários (primeiro o que ficou devendo).
 		for (Map.Entry<UUID, FirmData.Member> e : firm.members.entrySet()) {
 			UUID uuid = e.getKey();
-			long due = f.salaryFor(e.getValue().role) + f.owedSalary.getOrDefault(uuid, 0L);
+			endOfDay(server, firm, uuid, e.getValue());
+			long due = daySalary(f, e.getValue()) + f.owedSalary.getOrDefault(uuid, 0L);
 			if (due <= 0) {
 				continue;
 			}

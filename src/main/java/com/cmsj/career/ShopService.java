@@ -36,10 +36,10 @@ public final class ShopService {
 
 	/** Menus próprios (mesmos slots de um baú) para o cliente abrir a tela da loja, não a de baú comum. */
 	public static final MenuType<ChestMenu> SHOP_3 = Registry.register(BuiltInRegistries.MENU, CMSJ_economy.id("shop_3"),
-			new MenuType<>((id, inv) -> new ChestMenu(ShopService.SHOP_3, id, inv, new SimpleContainer(27), 3),
+			new MenuType<>((id, inv) -> new ShopMenu(ShopService.SHOP_3, id, inv, new SimpleContainer(27), 3, ShopMenu::clientAccepts),
 					FeatureFlags.VANILLA_SET));
 	public static final MenuType<ChestMenu> SHOP_6 = Registry.register(BuiltInRegistries.MENU, CMSJ_economy.id("shop_6"),
-			new MenuType<>((id, inv) -> new ChestMenu(ShopService.SHOP_6, id, inv, new SimpleContainer(54), 6),
+			new MenuType<>((id, inv) -> new ShopMenu(ShopService.SHOP_6, id, inv, new SimpleContainer(54), 6, ShopMenu::clientAccepts),
 					FeatureFlags.VANILLA_SET));
 
 	private ShopService() {
@@ -49,7 +49,7 @@ public final class ShopService {
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Command.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> command(context.player(), payload)));
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Create.TYPE, (payload, context) ->
-				Lang.run(context.player(), () -> create(context.player(), payload.pos())));
+				Lang.run(context.player(), () -> create(context.player(), payload)));
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Buy.TYPE, (payload, context) ->
 				Lang.run(context.player(), () -> buy(context.player(), payload)));
 		ServerPlayNetworking.registerGlobalReceiver(ShopPayloads.Sell.TYPE, (payload, context) ->
@@ -63,11 +63,26 @@ public final class ShopService {
 		if (container == null) {
 			return;
 		}
+		ShopRules.assignIfMissing(level.getServer(), found.shop(), container);
 		sendPanel(player, level, found, container);
 		int rows = container.getContainerSize() >= 54 ? 6 : 3;
 		MenuType<ChestMenu> type = rows == 6 ? SHOP_6 : SHOP_3;
 		Component title = Lang.as(player, () -> Component.literal(Lang.t("Estoque da loja", "Shop stock")));
-		player.openMenu(new SimpleMenuProvider((id, inv, p) -> new ChestMenu(type, id, inv, container, rows), title));
+		player.openMenu(new SimpleMenuProvider((id, inv, p) -> new ShopMenu(type, id, inv, container, rows,
+				stack -> ShopRules.accepts(found.shop(), stack)).track(found), title));
+	}
+
+	/** Depósito de uma loja de empresa: abre como um baú comum, mas registra quem mexeu. */
+	static boolean openStorage(ServerPlayer player, ServerLevel level, ShopGuard.Found found) {
+		Container container = found.shop().perks.storage == null ? null : CareerEngine.containerAt(level, found.shop().perks.storage);
+		if (container == null) {
+			return false;
+		}
+		int rows = container.getContainerSize() >= 54 ? 6 : 3;
+		MenuType<ChestMenu> type = rows == 6 ? MenuType.GENERIC_9x6 : MenuType.GENERIC_9x3;
+		Component title = Lang.as(player, () -> Component.literal(Lang.t("Depósito da loja", "Shop storage")));
+		player.openMenu(new SimpleMenuProvider((id, inv, p) -> new ShopMenu(type, id, inv, container, rows, stack -> true).track(found), title));
+		return true;
 	}
 
 	public static void sendPanel(ServerPlayer player, ServerLevel level, ShopGuard.Found found, Container container) {
@@ -82,7 +97,7 @@ public final class ShopService {
 					entry.sellOnly() ? 0 : MarketEngine.buyPrice(market, entry), MarketEngine.sellPrice(market, entry)));
 		}
 		long today = shop.history.stream().mapToLong(Long::longValue).sum();
-		int status = hasStock(shop, container) ? 0 : 1;
+		int status = ShopRules.paused(level.getServer(), found.owner(), shop) ? ShopRules.PAUSED : hasStock(shop, container) ? 0 : 1;
 		int careerLevel = found.profile().level();
 		List<ShopRanking.Row> ranking = ShopRanking.current(level.getServer());
 		com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(level.getServer(), found.owner(), shop);
@@ -98,11 +113,14 @@ public final class ShopService {
 				ranking.stream().limit(ShopRanking.TOP).map(ShopRanking.Row::revenue).toList(),
 				com.cmsj.news.NewsEngine.adBonus(level.getServer(), shop.id),
 				firm == null ? "" : firm.name, firm == null ? "" : firm.specialty, com.cmsj.firm.FirmEngine.customerBonus(firm),
-				firm == null ? "" : firm.subSpecialty, upgrades(level, shop));
+				firm == null ? "" : firm.subSpecialty, upgrades(level, found), ShopLand.bonus(level.getServer(), firm, shop));
 		ServerPlayNetworking.send(player, panel);
 	}
 
-	private static ShopPayloads.Upgrades upgrades(ServerLevel level, CareerData.Shop shop) {
+	private static ShopPayloads.Upgrades upgrades(ServerLevel level, ShopGuard.Found found) {
+		CareerData.Shop shop = found.shop();
+		var category = ShopRules.category(shop);
+		int[] slots = ShopRules.slots(level.getServer(), found.owner(), shop);
 		ShopUpgrades.Type[] types = ShopUpgrades.Type.values();
 		byte[] states = new byte[types.length];
 		for (int i = 0; i < types.length; i++) {
@@ -111,7 +129,8 @@ public final class ShopService {
 		BlockPos storage = shop.perks.storage;
 		int link = storage == null ? 0 : CareerEngine.containerAt(level, storage) == null ? 2 : 1;
 		return new ShopPayloads.Upgrades(states, link, storage == null ? BlockPos.ZERO : storage, shop.perks.style,
-				shop.perks.offers.stream().map(o -> new ShopPayloads.OfferEdit(o.itemId, o.price, o.left, o.keep)).toList());
+				shop.perks.offers.stream().map(o -> new ShopPayloads.OfferEdit(o.itemId, o.price, o.left, o.keep)).toList(),
+				category == null ? -1 : category.ordinal(), shop.categoryFree, slots[0], slots[1]);
 	}
 
 	private static void command(ServerPlayer player, ShopPayloads.Command payload) {
@@ -132,6 +151,13 @@ public final class ShopService {
 					shop.itemMargins.remove(payload.itemId());
 				} else {
 					shop.itemMargins.put(payload.itemId(), Math.clamp(payload.value(), 0, CareerLevels.SHOP_MARGINS.length - 1));
+				}
+			}
+			case ShopPayloads.OP_CATEGORY -> {
+				String error = ShopRules.setCategory(player, shop, payload.value());
+				if (error != null) {
+					player.sendOverlayMessage(Component.literal(error).withStyle(ChatFormatting.RED));
+					return;
 				}
 			}
 			case ShopPayloads.OP_CLOSE -> {
@@ -166,12 +192,17 @@ public final class ShopService {
 	}
 
 	/** Botão "Transformar em loja" da tela do baú: registra e já abre o painel do dono. */
-	private static void create(ServerPlayer player, BlockPos pos) {
+	private static void create(ServerPlayer player, ShopPayloads.Create payload) {
+		BlockPos pos = payload.pos();
+		var types = com.cmsj.market.MarketCategory.values();
+		if (payload.category() < 0 || payload.category() >= types.length) {
+			return;
+		}
 		if (!(player.level() instanceof ServerLevel level)
 				|| player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) > 8 * 8) {
 			return;
 		}
-		CareerEngine.Result result = CareerEngine.registerShop(player, pos);
+		CareerEngine.Result result = CareerEngine.registerShop(player, pos, types[payload.category()]);
 		if (!result.success()) {
 			player.sendOverlayMessage(Component.literal(result.message()).withStyle(ChatFormatting.RED));
 			return;
@@ -195,7 +226,7 @@ public final class ShopService {
 		return null;
 	}
 
-	private static boolean hasStock(CareerData.Shop shop, Container container) {
+	static boolean hasStock(CareerData.Shop shop, Container container) {
 		for (int slot = 0; slot < container.getContainerSize(); slot++) {
 			ItemStack stack = container.getItem(slot);
 			if (sells(shop, stack)) {
@@ -213,7 +244,7 @@ public final class ShopService {
 
 	/** {@link #sellable} e não marcado como "guardar" no balcão dessa loja. */
 	public static boolean sells(CareerData.Shop shop, ItemStack stack) {
-		return sellable(stack) && !shop.perks.keeps(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+		return sellable(stack) && ShopRules.accepts(shop, stack) && !shop.perks.keeps(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
 	}
 
 	// ------------------------------------------------------------------ outros jogadores
@@ -228,6 +259,9 @@ public final class ShopService {
 		Container container = CareerEngine.containerAt(level, shop.pos);
 		List<ShopPayloads.BuyRow> rows = new ArrayList<>();
 		int marginPercent = CareerLevels.SHOP_MARGINS[Math.clamp(shop.margin, 0, CareerLevels.SHOP_MARGINS.length - 1)];
+		if (container != null) {
+			ShopRules.assignIfMissing(level.getServer(), shop, container);
+		}
 		if (container != null && shop.sellToPlayers) {
 			ShopUpgrades.restock(level, shop, container);
 			MarketData market = MarketEngine.data(level.getServer());
@@ -285,7 +319,8 @@ public final class ShopService {
 		}
 		MarketCatalog.Entry entry = MarketCatalog.get(payload.itemId());
 		Container container = CareerEngine.containerAt(level, shop.pos);
-		if (entry == null || container == null || shop.perks.keeps(entry.id())) {
+		if (entry == null || container == null || !sells(shop, new ItemStack(entry.item()))
+				|| ShopRules.paused(level.getServer(), found.owner(), shop)) {
 			return;
 		}
 		Item item = entry.item();
@@ -338,6 +373,7 @@ public final class ShopService {
 		com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(level.getServer(), found.owner(), shop);
 		if (firm != null) {
 			com.cmsj.firm.FirmEngine.credit(level.getServer(), firm, cost);
+			ShopWork.sold(level, firm, shop, container, entry.id(), amount, cost, true);
 		} else {
 			BankEngine.credit(level.getServer(), found.owner(), cost);
 		}

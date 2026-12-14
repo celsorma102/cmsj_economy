@@ -572,7 +572,7 @@ public final class MarketPayloads {
 
 	/** {@code status}: 0 = ok, 1 = vazio, 2 = baú sumiu. */
 	public record ShopRow(int id, String dimension, int x, int y, int z, int marginPercent, long lastRevenue, int lastSold,
-			long revenueTotal, int status) {
+			long revenueTotal, int status, int category) {
 		void write(RegistryFriendlyByteBuf buf) {
 			buf.writeVarInt(id);
 			buf.writeUtf(dimension, 256);
@@ -584,11 +584,12 @@ public final class MarketPayloads {
 			buf.writeVarInt(lastSold);
 			buf.writeVarLong(revenueTotal);
 			buf.writeVarInt(status);
+			buf.writeVarInt(category + 1);
 		}
 
 		static ShopRow read(RegistryFriendlyByteBuf buf) {
 			return new ShopRow(buf.readVarInt(), buf.readUtf(256), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-					buf.readVarInt(), buf.readVarLong(), buf.readVarInt(), buf.readVarLong(), buf.readVarInt());
+					buf.readVarInt(), buf.readVarLong(), buf.readVarInt(), buf.readVarLong(), buf.readVarInt(), buf.readVarInt() - 1);
 		}
 	}
 

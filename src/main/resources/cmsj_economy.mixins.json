@@ -6,6 +6,7 @@
 		"ExampleMixin",
 		"LandSpawnMixin",
 		"ShopExplosionMixin",
+		"ShopHopperFilterMixin",
 		"ShopHopperMixin"
 	],
 	"injectors": {

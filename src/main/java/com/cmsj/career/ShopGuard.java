@@ -87,6 +87,10 @@ public final class ShopGuard {
 				Found storage = findStorage(serverLevel, hit.getBlockPos());
 				if (storage != null) {
 					if (canManage(serverPlayer, storage) || (player.isSecondaryUseActive() && !held.isEmpty())) {
+						if (!(player.isSecondaryUseActive() && !held.isEmpty()) && storage.shop().company >= 0
+								&& ShopService.openStorage(serverPlayer, serverLevel, storage)) {
+							return InteractionResult.SUCCESS;
+						}
 						return InteractionResult.PASS; // abre como um baú comum
 					}
 					Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
@@ -100,7 +104,7 @@ public final class ShopGuard {
 						&& CareerEngine.containerAt(level, hit.getBlockPos()) != null) {
 					int[] slots = CareerEngine.shopSlots(serverLevel.getServer(), serverPlayer.getUUID());
 					net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(serverPlayer,
-							new com.cmsj.network.ShopPayloads.Candidate(hit.getBlockPos().immutable(), slots[0], slots[1]));
+							new com.cmsj.network.ShopPayloads.Candidate(hit.getBlockPos().immutable(), slots[0], slots[1], slots[2] == 1));
 				}
 				return InteractionResult.PASS;
 			}
@@ -111,6 +115,12 @@ public final class ShopGuard {
 			if (canManage(serverPlayer, found)) {
 				Lang.run(serverPlayer, () -> ShopService.openOwner(serverPlayer, serverLevel, found));
 				return InteractionResult.SUCCESS;
+			}
+			if (ShopRules.paused(serverLevel.getServer(), found.owner(), found.shop())) {
+				Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
+						Lang.t("Loja de " + found.shop().ownerName + ": fechada no momento.",
+								found.shop().ownerName + "'s shop: closed right now.")).withStyle(ChatFormatting.GOLD)));
+				return InteractionResult.FAIL;
 			}
 			if (found.shop().sellToPlayers || ShopUpgrades.counterOpen(found.shop())) {
 				Lang.run(serverPlayer, () -> ShopService.openBuyer(serverPlayer, serverLevel, found));
@@ -132,7 +142,7 @@ public final class ShopGuard {
 				if (storage == null) {
 					return true;
 				}
-				if (!canManage(serverPlayer, storage)) {
+				if (!canBreak(serverPlayer, storage)) {
 					Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
 							Lang.t("Esse baú é o depósito da loja de " + storage.shop().ownerName + ".",
 									"This chest is the storage of " + storage.shop().ownerName + "'s shop.")).withStyle(ChatFormatting.RED)));
@@ -145,7 +155,7 @@ public final class ShopGuard {
 								"Storage unlinked from the shop. Pick another chest in its panel.")).withStyle(ChatFormatting.GOLD)));
 				return true;
 			}
-			if (!canManage(serverPlayer, found)) {
+			if (!canBreak(serverPlayer, found)) {
 				Lang.run(serverPlayer, () -> serverPlayer.sendOverlayMessage(Component.literal(
 						Lang.t("Esse baú é a loja de " + found.shop().ownerName + ".",
 								"This chest is " + found.shop().ownerName + "'s shop.")).withStyle(ChatFormatting.RED)));
@@ -185,6 +195,11 @@ public final class ShopGuard {
 	public static boolean canManage(ServerPlayer player, Found found) {
 		return found.owner().equals(player.getUUID()) || firmRole(player, found) >= 0
 				|| (isOperator(player) && player.isShiftKeyDown());
+	}
+
+	/** Quebrar a loja ou o depósito: só o dono (ou operador agachado), não os colegas de empresa. */
+	private static boolean canBreak(ServerPlayer player, Found found) {
+		return found.owner().equals(player.getUUID()) || (isOperator(player) && player.isShiftKeyDown());
 	}
 
 	/** Comandos vindos do painel já aberto: o dono, um gerente da empresa da loja ou um operador. */
@@ -377,6 +392,13 @@ public final class ShopGuard {
 				.append(Component.literal(title).withStyle(ChatFormatting.BOLD).withColor(style.title()))
 				.append(Component.literal(plain ? "" : " " + style.ornament()).withColor(style.title()))
 				.append("\n");
+		var category = ShopRules.category(shop);
+		if (category != null) {
+			text.append(Component.literal(category.label()).withStyle(ChatFormatting.YELLOW)).append("\n");
+		}
+		if (shop.status == ShopRules.PAUSED) {
+			return text.append(Component.literal("● " + Lang.t("Fechada", "Closed")).withStyle(ChatFormatting.RED));
+		}
 		// Os três itens à venda com mais estoque.
 		Map<Item, Integer> stock = new LinkedHashMap<>();
 		for (int slot = 0; slot < container.getContainerSize(); slot++) {

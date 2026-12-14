@@ -1,6 +1,7 @@
 package com.cmsj.client.news;
 
 import com.cmsj.Lang;
+import com.cmsj.client.Theme;
 import com.cmsj.client.shop.ShopUi;
 import com.cmsj.economy.Economy;
 import com.cmsj.market.MarketCategory;
@@ -409,7 +410,7 @@ public class NewsScreen extends Screen {
 			boolean enabled, int accent, Runnable action) {
 		boolean hover = enabled && ShopUi.inside(mx, my, x, y, w, h);
 		if (enabled) {
-			g.fill(x, y, x + w, y + h, hover ? ShopUi.shade(accent, 1.25) | 0xFF000000 : accent);
+			g.fill(x, y, x + w, y + h, hover ? Theme.scale(accent, 1.25) | 0xFF000000 : accent);
 			buttonLabel(g, label, x, y, w, h, PAPER);
 			ui.area(x, y, w, h, action);
 		} else {

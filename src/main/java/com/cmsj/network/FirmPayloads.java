@@ -27,7 +27,7 @@ public final class FirmPayloads {
 
 	public enum Action {
 		CREATE, DEPOSIT, WITHDRAW, INVITE, CANCEL_INVITE, ACCEPT, DECLINE, KICK, TOGGLE_ROLE, LEAVE, CLOSE, LINK_SHOP,
-		LINK_PLOT, PAY_TAX, SET_SUB, SET_SALARY, LOAN_TAKE, LOAN_PAY, IPO, SET_PAYOUT, TOGGLE_COO;
+		LINK_PLOT, PAY_TAX, SET_SUB, SET_SALARY, LOAN_TAKE, LOAN_PAY, IPO, SET_PAYOUT, TOGGLE_COO, PROPOSE;
 
 		static Action byOrdinal(int i) {
 			Action[] all = values();
@@ -47,9 +47,10 @@ public final class FirmPayloads {
 				case DEPOSIT -> FirmEngine.deposit(player, payload.amount());
 				case WITHDRAW -> FirmEngine.withdraw(player, payload.amount());
 				case INVITE -> FirmEngine.invite(player, payload.text());
+				case PROPOSE -> FirmEngine.propose(player, payload.text());
 				case CANCEL_INVITE -> FirmEngine.cancelInvite(player, payload.text());
-				case ACCEPT -> FirmEngine.answerInvite(player, payload.value(), true);
-				case DECLINE -> FirmEngine.answerInvite(player, payload.value(), false);
+				case ACCEPT -> FirmEngine.answerInvite(player, payload.value(), true, payload.text());
+				case DECLINE -> FirmEngine.answerInvite(player, payload.value(), false, "");
 				case KICK -> FirmEngine.kick(player, payload.text());
 				case TOGGLE_ROLE -> FirmEngine.toggleRole(player, payload.text());
 				case TOGGLE_COO -> FirmEngine.toggleCoo(player, payload.text());
@@ -98,11 +99,33 @@ public final class FirmPayloads {
 		}
 	}
 
-	public record MemberRow(String uuid, String name, int role, boolean online) {
+	/** {@code salary}: o que recebe por dia. Contrato e valores só vão para o próprio membro e para a chefia. */
+	public record MemberRow(String uuid, String name, int role, boolean online, FirmData.Contract contract, long salary,
+			long commissionTotal, boolean me) {
 	}
 
 	/** Convite: na visão de quem foi convidado, {@code id} é a empresa; na da empresa, o UUID do convidado. */
-	public record InviteRow(String id, String name) {
+	public record InviteRow(String id, String name, FirmData.Contract contract, long salary) {
+	}
+
+	/** Linha do registro de itens; {@code hoursAgo}: há quantas horas. */
+	public record LogRow(int hoursAgo, String name, String where, String item, int amount) {
+	}
+
+	private static void writeContract(RegistryFriendlyByteBuf buf, FirmData.Contract c) {
+		buf.writeVarInt(c.role());
+		buf.writeVarLong(c.salary() + 1);
+		buf.writeVarInt(c.daysLeft());
+		buf.writeVarInt(c.commission());
+		buf.writeVarLong(c.penalty());
+	}
+
+	private static FirmData.Contract readContract(RegistryFriendlyByteBuf buf) {
+		return new FirmData.Contract(buf.readVarInt(), buf.readVarLong() - 1, buf.readVarInt(), buf.readVarInt(), buf.readVarLong());
+	}
+
+	private static InviteRow inviteRow(String id, String name, FirmData.Firm firm, FirmData.Contract c) {
+		return new InviteRow(id, name, c, c.salary() >= 0 ? c.salary() : firm.finance.salaryFor(c.role()));
 	}
 
 	/** {@code today}: o que a loja faturou nas últimas 24 horas. */
@@ -172,10 +195,10 @@ public final class FirmPayloads {
 	public record FirmView(int firmId, String name, String ticker, String specialty, long cash, long revenueToday,
 			long revenueTotal, int myRole, List<MemberRow> members, List<InviteRow> sentInvites, List<ShopRow> shops,
 			List<PlotRow> plots, int firmPlots, int hoursToTax, long landOwed, int landOverdue,
-			List<InviteRow> receivedInvites, String subSpecialty, FinanceView finance) {
+			List<InviteRow> receivedInvites, String subSpecialty, FinanceView finance, long payroll, List<LogRow> log) {
 
 		public static final FirmView EMPTY = new FirmView(-1, "", "", "", 0, 0, 0, -1, List.of(), List.of(), List.of(),
-				List.of(), 0, 24, 0, 0, List.of(), "", FinanceView.EMPTY);
+				List.of(), 0, 24, 0, 0, List.of(), "", FinanceView.EMPTY, 0, List.of());
 
 		void write(RegistryFriendlyByteBuf buf) {
 			buf.writeVarInt(firmId + 1);
@@ -192,6 +215,10 @@ public final class FirmPayloads {
 				buf.writeUtf(m.name(), 64);
 				buf.writeVarInt(m.role());
 				buf.writeBoolean(m.online());
+				writeContract(buf, m.contract());
+				buf.writeVarLong(m.salary());
+				buf.writeVarLong(m.commissionTotal());
+				buf.writeBoolean(m.me());
 			});
 			writeInvites(buf, sentInvites);
 			buf.writeVarInt(shops.size());
@@ -219,6 +246,15 @@ public final class FirmPayloads {
 			writeInvites(buf, receivedInvites);
 			buf.writeUtf(subSpecialty, 32);
 			finance.write(buf);
+			buf.writeVarLong(payroll);
+			buf.writeVarInt(log.size());
+			log.forEach(l -> {
+				buf.writeVarInt(l.hoursAgo());
+				buf.writeUtf(l.name(), 64);
+				buf.writeUtf(l.where(), 64);
+				buf.writeUtf(l.item(), 256);
+				buf.writeInt(l.amount());
+			});
 		}
 
 		private static void writeInvites(RegistryFriendlyByteBuf buf, List<InviteRow> invites) {
@@ -226,6 +262,8 @@ public final class FirmPayloads {
 			invites.forEach(i -> {
 				buf.writeUtf(i.id(), 64);
 				buf.writeUtf(i.name(), 64);
+				writeContract(buf, i.contract());
+				buf.writeVarLong(i.salary());
 			});
 		}
 
@@ -233,7 +271,7 @@ public final class FirmPayloads {
 			int n = Math.min(buf.readVarInt(), 200);
 			List<InviteRow> list = new ArrayList<>(n);
 			for (int i = 0; i < n; i++) {
-				list.add(new InviteRow(buf.readUtf(64), buf.readUtf(64)));
+				list.add(new InviteRow(buf.readUtf(64), buf.readUtf(64), readContract(buf), buf.readVarLong()));
 			}
 			return list;
 		}
@@ -250,7 +288,8 @@ public final class FirmPayloads {
 			int n = Math.min(buf.readVarInt(), 200);
 			List<MemberRow> members = new ArrayList<>(n);
 			for (int i = 0; i < n; i++) {
-				members.add(new MemberRow(buf.readUtf(64), buf.readUtf(64), buf.readVarInt(), buf.readBoolean()));
+				members.add(new MemberRow(buf.readUtf(64), buf.readUtf(64), buf.readVarInt(), buf.readBoolean(), readContract(buf),
+						buf.readVarLong(), buf.readVarLong(), buf.readBoolean()));
 			}
 			List<InviteRow> sent = readInvites(buf);
 			n = Math.min(buf.readVarInt(), 1000);
@@ -271,9 +310,20 @@ public final class FirmPayloads {
 			int landOverdue = buf.readVarInt();
 			List<InviteRow> received = readInvites(buf);
 			return new FirmView(firmId, name, ticker, specialty, cash, today, total, myRole, members, sent, shops, plots,
-					firmPlots, hoursToTax, landOwed, landOverdue, received, buf.readUtf(32), FinanceView.read(buf));
+					firmPlots, hoursToTax, landOwed, landOverdue, received, buf.readUtf(32), FinanceView.read(buf), buf.readVarLong(), readLog(buf));
+		}
+
+		private static List<LogRow> readLog(RegistryFriendlyByteBuf buf) {
+			int n = Math.min(buf.readVarInt(), LOG_ROWS);
+			List<LogRow> list = new ArrayList<>(n);
+			for (int i = 0; i < n; i++) {
+				list.add(new LogRow(buf.readVarInt(), buf.readUtf(64), buf.readUtf(64), buf.readUtf(256), buf.readInt()));
+			}
+			return list;
 		}
 	}
+
+	private static final int LOG_ROWS = 80;
 
 	/** Monta a visão do jogador. */
 	static FirmView view(ServerPlayer player) {
@@ -285,19 +335,37 @@ public final class FirmPayloads {
 			List<InviteRow> received = new ArrayList<>();
 			for (FirmData.Firm f : data.firms.values()) {
 				if (f.invites.containsKey(me)) {
-					received.add(new InviteRow(String.valueOf(f.id), f.name));
+					received.add(inviteRow(String.valueOf(f.id), f.name, f, f.invites.get(me).contract()));
 				}
 			}
 			return received.isEmpty() ? FirmView.EMPTY : new FirmView(-1, "", "", "", 0, 0, 0, -1, List.of(), List.of(),
-					List.of(), List.of(), 0, 24, 0, 0, received, "", FinanceView.EMPTY);
+					List.of(), List.of(), 0, 24, 0, 0, received, "", FinanceView.EMPTY, 0, List.of());
 		}
+		boolean boss = FirmData.isBoss(firm.roleOf(me));
 		List<MemberRow> members = new ArrayList<>();
 		firm.members.forEach((uuid, m) -> members.add(new MemberRow(uuid.toString(), m.name, m.role,
-				server.getPlayerList().getPlayer(uuid) != null)));
+				server.getPlayerList().getPlayer(uuid) != null,
+				boss || uuid.equals(me) ? m.contract : FirmData.Contract.STANDARD,
+				boss || uuid.equals(me) ? firm.finance.salaryOf(m) : 0, boss || uuid.equals(me) ? m.commissionTotal : 0, uuid.equals(me))));
 		members.sort((a, b) -> a.role() != b.role() ? FirmData.rank(a.role()) - FirmData.rank(b.role())
 				: a.name().compareToIgnoreCase(b.name()));
 		List<InviteRow> sent = new ArrayList<>();
-		firm.invites.forEach((uuid, name) -> sent.add(new InviteRow(uuid.toString(), name)));
+		List<LogRow> log = new ArrayList<>();
+		if (boss) {
+			firm.invites.forEach((uuid, offer) -> sent.add(inviteRow(uuid.toString(), offer.name(), firm, offer.contract())));
+			long now = com.cmsj.market.MarketEngine.data(server).totalHours;
+			for (FirmData.LogEntry e : data.logOf(firm.id).reversed()) {
+				if (log.size() >= LOG_ROWS) {
+					break;
+				}
+				log.add(new LogRow((int) Math.clamp(now - e.hour(), 0, 99999), e.name(), e.where(), e.item(), e.amount()));
+			}
+		}
+		// Contrato novo proposto a mim, que já sou membro.
+		FirmData.Offer mine0 = firm.invites.get(me);
+		List<InviteRow> received = mine0 == null ? List.of()
+				: List.of(inviteRow(String.valueOf(firm.id), firm.name, firm, mine0.contract()));
+		long payroll = firm.members.values().stream().mapToLong(firm.finance::salaryOf).sum();
 
 		// Lojas: as minhas (vinculadas ou não) e as dos outros membros que estão na empresa.
 		List<ShopRow> shops = new ArrayList<>();
@@ -326,7 +394,7 @@ public final class FirmPayloads {
 		}
 		return new FirmView(firm.id, firm.name, firm.ticker, firm.specialty, firm.cash, firm.revenueToday(), firm.revenueTotal,
 				firm.roleOf(me), members, sent, shops, plots, firmPlots, firm.hoursToTax, firm.landOwed, firm.landOverdue,
-				List.of(), firm.subSpecialty, finance(firm, me));
+				received, firm.subSpecialty, finance(firm, me), payroll, log);
 	}
 
 	private static FinanceView finance(FirmData.Firm firm, UUID me) {

@@ -254,6 +254,10 @@ public final class ShopUpgrades {
 		if (parts.length != 4 || !shop.perks.owns(Type.COUNTER) || MarketCatalog.get(parts[0]) == null) {
 			return false;
 		}
+		if (!ShopRules.accepts(shop, new ItemStack(MarketCatalog.get(parts[0]).item()))) {
+			tell(player, Lang.t("O balcão só compra itens do tipo da loja.", "The counter only buys items of the shop's type."), false);
+			return false;
+		}
 		long price;
 		int left;
 		try {
@@ -349,7 +353,7 @@ public final class ShopUpgrades {
 	}
 
 	/** Baú do depósito, se a melhoria está ligada e o baú ainda existe. */
-	private static Container storage(ServerLevel level, CareerData.Shop shop) {
+	static Container storage(ServerLevel level, CareerData.Shop shop) {
 		// Se o depósito virou a outra metade do baú da loja (baú duplo), os dois são o mesmo: não conta.
 		return shop.perks.active(Type.STORAGE) && shop.perks.storage != null
 				&& !CareerEngine.canonicalPos(level, shop.perks.storage).equals(CareerEngine.canonicalPos(level, shop.pos))
@@ -458,7 +462,8 @@ public final class ShopUpgrades {
 	static List<ShopPayloads.OfferRow> offersFor(ServerPlayer player, ServerLevel level, ShopGuard.Found found) {
 		CareerData.Shop shop = found.shop();
 		List<ShopPayloads.OfferRow> rows = new ArrayList<>();
-		if (!shop.perks.active(Type.COUNTER) || found.owner().equals(player.getUUID())) {
+		if (!shop.perks.active(Type.COUNTER) || found.owner().equals(player.getUUID())
+				|| ShopRules.paused(level.getServer(), found.owner(), shop)) {
 			return rows;
 		}
 		MinecraftServer server = level.getServer();
@@ -474,7 +479,7 @@ public final class ShopUpgrades {
 		long funds = funds(server, found.owner(), firm);
 		for (Offer offer : shop.perks.offers) {
 			MarketCatalog.Entry entry = MarketCatalog.get(offer.itemId);
-			if (entry == null || offer.left <= 0) {
+			if (entry == null || offer.left <= 0 || !ShopRules.accepts(shop, new ItemStack(entry.item()))) {
 				continue;
 			}
 			long unit = unitPrice(server, firm, offer, entry);

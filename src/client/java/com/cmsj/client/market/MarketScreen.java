@@ -1,5 +1,6 @@
 package com.cmsj.client.market;
 
+import com.cmsj.client.Theme;
 import com.cmsj.Lang;
 import com.cmsj.career.CareerLevels;
 import com.cmsj.contract.ReputationLevel;
@@ -39,6 +40,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import static com.cmsj.client.Theme.*;
+
 /**
  * Tela do mercado. Tudo é desenhado à mão (painéis, abas, grade, gráfico), sem os botões padrão
  * do jogo, para ter um visual próprio. Os cliques são tratados por "áreas clicáveis" registradas
@@ -46,21 +49,7 @@ import java.util.Map;
  */
 public class MarketScreen extends Screen {
 	// ---------------------------------------------------------------- cores (ARGB)
-	private static final int C_BG = 0xF00E1117;
-	private static final int C_PANEL = 0xFF171C24;
-	private static final int C_PANEL_2 = 0xFF1F2530;
-	private static final int C_HOVER = 0xFF2A3240;
-	private static final int C_BORDER = 0xFF343D4C;
-	private static final int C_GOLD = 0xFFE8B23A;
-	private static final int C_GREEN = 0xFF4CD07D;
-	private static final int C_RED = 0xFFE5534B;
-	private static final int C_PURPLE = 0xFFB57BFF;
-	private static final int C_BLUE = 0xFF5AA9E6;
-	private static final int C_TEXT = 0xFFE6E9EF;
-	private static final int C_MUTED = 0xFF8B95A5;
-	private static final int C_DISABLED = 0xFF4A5260;
 	/** Texto dos botões: claro sobre o fundo escurecido da cor do botão. */
-	private static final int C_BUTTON_TEXT = 0xFFF2F4F8;
 
 	// ---------------------------------------------------------------- layout
 	private static final int W = 440;
@@ -141,6 +130,36 @@ public class MarketScreen extends Screen {
 	public MarketScreen(MarketPayloads.Snapshot snapshot) {
 		super(Component.literal(Lang.tr("Mercado")));
 		onSnapshot(snapshot);
+		if (snapshot.tab() < 0) {
+			mode = startMode();
+		}
+		lastInGroup.put(mode.group, mode);
+	}
+
+	/** Aba inicial escolhida pelo jogador. */
+	private static Mode startMode() {
+		return switch (prefs().start) {
+			case MARKET -> Mode.BUY;
+			case COMPANY -> Mode.COMPANY;
+			case SHOPS -> Mode.SHOPS;
+			case LAST -> {
+				for (Mode m : Mode.values()) {
+					if (m.name().equals(prefs().lastTab)) {
+						yield m;
+					}
+				}
+				yield Mode.BUY;
+			}
+		};
+	}
+
+	@Override
+	public void removed() {
+		super.removed();
+		if (!mode.name().equals(prefs().lastTab)) {
+			prefs().lastTab = mode.name();
+			save();
+		}
 	}
 
 	// ---------------------------------------------------------------- dados
@@ -341,6 +360,9 @@ public class MarketScreen extends Screen {
 		friendBox.setValue(previousFriend);
 		addRenderableWidget(friendBox);
 
+		offerSalaryBox = offerBox(offerSalaryBox, Lang.t("Salário", "Salary"));
+		offerPenaltyBox = offerBox(offerPenaltyBox, Lang.t("Multa", "Penalty"));
+
 		String previousFirm = firmNameBox == null ? "" : firmNameBox.getValue();
 		firmNameBox = new EditBox(font, left, top, 150, 14, Component.literal(Lang.t("Nome da empresa", "Company name")));
 		firmNameBox.setHint(Component.literal(Lang.t("nome da empresa", "company name")));
@@ -435,24 +457,24 @@ public class MarketScreen extends Screen {
 	}
 
 	private void drawHeader(GuiGraphicsExtractor g, int mx, int my) {
-		g.text(font, Lang.tr("$ MERCADO CMSJ"), left + 8, top + 7, C_GOLD, true);
+		g.text(font, Lang.tr("$ MERCADO CMSJ"), left + 8, top + 7, C_ACCENT, !isLight());
 
 		// Bolso (compra no mercado, some ao morrer) e conta corrente (segura).
 		String account = Economy.format(data.bank().account());
 		int ax = left + W - 8 - font.width(account);
-		g.text(font, account, ax, top + 7, C_GREEN, true);
+		g.text(font, account, ax, top + 7, C_GREEN, !isLight());
 		ax -= font.width(Lang.tr("Conta")) + 4;
 		g.text(font, Lang.tr("Conta"), ax, top + 7, C_MUTED, false);
 		String wallet = Economy.format(data.balance());
 		int wx = ax - 10 - font.width(wallet);
-		g.text(font, wallet, wx, top + 7, C_GOLD, true);
+		g.text(font, wallet, wx, top + 7, C_GOLD, !isLight());
 		int lx = wx - 4 - font.width(Lang.tr("Bolso"));
 		g.text(font, Lang.tr("Bolso"), lx, top + 7, C_MUTED, false);
 		if (my >= top + 4 && my < top + 18 && mx >= lx && mx < left + W - 8) {
 			g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.tr("Bolso: compra no mercado e nas ações.")).withColor(C_GOLD),
-					Component.literal(Lang.t("Se você morrer, " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " do bolso some!", "If you die, you lose " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " of your pocket!")).withColor(C_RED),
-					Component.literal(Lang.tr("Conta corrente: segura. Deposite e saque na aba Banco.")).withColor(C_GREEN)), mx, my);
+					Component.literal(Lang.tr("Bolso: compra no mercado e nas ações.")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Se você morrer, " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " do bolso some!", "If you die, you lose " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " of your pocket!")).withColor(tip(C_RED)),
+					Component.literal(Lang.tr("Conta corrente: segura. Deposite e saque na aba Banco.")).withColor(tip(C_GREEN))), mx, my);
 		}
 
 		long hours = data.totalHours();
@@ -470,7 +492,7 @@ public class MarketScreen extends Screen {
 		int barX = clockX;
 		int barW = Math.max(40, cw);
 		g.fill(barX, top + 17, barX + barW, top + 18, C_PANEL_2);
-		g.fill(barX, top + 17, barX + (int) (barW * progress), top + 18, C_GOLD);
+		g.fill(barX, top + 17, barX + (int) (barW * progress), top + 18, C_ACCENT);
 
 		// Jornal do dia.
 		String paper = Lang.t("Jornal", "News");
@@ -490,6 +512,16 @@ public class MarketScreen extends Screen {
 		x += groupTab(g, mx, my, x, Lang.t("Negócios", "Business"), Group.BUSINESS, C_BLUE) + 3;
 		x += groupTab(g, mx, my, x, Lang.t("Finanças", "Finance") + (overdue ? " !" : ""), Group.FINANCE, C_GOLD) + 3;
 		groupTab(g, mx, my, x, Lang.t("Terras", "Land") + (data.land().owed() > 0 ? " !" : ""), Group.LAND, C_PURPLE);
+		// Personalização, no canto direito da linha dos grupos.
+		int gx = left + W - 8 - 18;
+		int gy = top + 22;
+		boolean gearHover = mx >= gx && mx < gx + 18 && my >= gy && my < gy + 16;
+		g.fill(gx, gy, gx + 18, gy + 16, gearHover ? C_HOVER : C_PANEL);
+		Theme.centered(g, font, "⚙", gx + 9, gy + 4, gearHover ? C_TEXT : C_MUTED);
+		building.add(new Hotspot(gx, gy, 18, 16, () -> minecraft.gui.setScreen(new com.cmsj.client.PersonalizeScreen(this))));
+		if (gearHover) {
+			g.setTooltipForNextFrame(font, Component.literal(Lang.t("Personalizar telas", "Customize screens")), mx, my);
+		}
 		// Linha das sub-abas, colada embaixo do grupo ativo.
 		int sy = top + 40;
 		g.fill(left + 8, sy - 2, left + W - 8, sy + 12, C_PANEL_2);
@@ -504,8 +536,7 @@ public class MarketScreen extends Screen {
 				var lic = com.cmsj.data.EconomySettings.licenses();
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Contratos ") + data.contracts().active().size(), Mode.CONTRACTS) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Carreira ") + data.career().level(), Mode.CAREER) + 2;
-				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Lojas ") + data.career().shops().size() + "/"
-						+ CareerLevels.maxShops(data.career().level()), Mode.SHOPS) + 2;
+				sx += modeTab(g, mx, my, sx, sy, Lang.tr("Lojas ") + data.career().shops().size(), Mode.SHOPS) + 2;
 				sx += modeTab(g, mx, my, sx, sy, Lang.t("Licenças ", "Licenses ") + data.bank().licenses().size() + "/" + lic.maxActive(), Mode.LICENSES) + 2;
 				var firm = data.firm();
 				boolean alert = firm.landOwed() > 0 || !firm.receivedInvites().isEmpty();
@@ -536,11 +567,21 @@ public class MarketScreen extends Screen {
 		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 16;
 		g.fill(x, y, x + w, y + 16, active ? C_PANEL_2 : hover ? C_HOVER : C_PANEL);
 		if (active) {
-			g.fill(x, y, x + w, y + 2, accent);
+			g.fill(x, y, x + w, y + 2, tab(accent));
 		}
 		g.text(font, label, x + 8, y + 5, active ? C_TEXT : C_MUTED, false);
 		building.add(new Hotspot(x, y, w, 16, () -> setMode(lastInGroup.get(group))));
 		return w;
+	}
+
+	private EditBox offerBox(EditBox previous, String name) {
+		EditBox box = new EditBox(font, left, top, 80, 14, Component.literal(name));
+		box.setHint(Component.literal(Lang.tr("ex.: 150,50")));
+		box.setMaxLength(12);
+		box.setValue(previous == null ? "" : previous.getValue());
+		box.setVisible(false);
+		addRenderableWidget(box);
+		return box;
 	}
 
 	private int modeTab(GuiGraphicsExtractor g, int mx, int my, int x, int y, String label, Mode tabMode) {
@@ -597,7 +638,15 @@ public class MarketScreen extends Screen {
 				friendBox.setWidth(W - 16 - LAND_LIST_W - 6 - 12 - 62);
 			}
 			friendBox.setVisible(mode == Mode.LAND_MINE
-					|| (mode == Mode.COMPANY && firmBoss && firmTab == FIRM_TAB_MEMBERS && !firmSubPicker));
+					|| (mode == Mode.COMPANY && firmBoss && firmTab == FIRM_TAB_MEMBERS && !firmSubPicker
+							&& offerName == null && !showRenewal(data.firm())));
+		}
+		if (offerSalaryBox != null) {
+			boolean form = mode == Mode.COMPANY && inFirm && offerName != null && !firmSubPicker;
+			offerSalaryBox.setPosition(left + 8 + 62, bodyTop + 20 + 37);
+			offerPenaltyBox.setPosition(left + 8 + 62, bodyTop + 20 + 91);
+			offerSalaryBox.setVisible(form);
+			offerPenaltyBox.setVisible(form && offerDays > 0);
 		}
 		if (firmNameBox != null) {
 			firmNameBox.setX(left + 8 + 40);
@@ -660,8 +709,8 @@ public class MarketScreen extends Screen {
 			if (mx >= x && mx < x + SIDEBAR_W && my >= ty - 2 && my < ty + 20) {
 				g.setComponentTooltipForNextFrame(font, List.of(
 						Component.literal(Lang.tr("A vitrine troca a cada ") + MarketEngine.STOCK_ROTATION_HOURS + Lang.tr("h de jogo:")),
-						Component.literal(Lang.tr("alguns itens saem e outros chegam.")).withColor(C_MUTED),
-						Component.literal(Lang.tr("Próxima troca em ") + next + "h.").withColor(C_MUTED)), mx, my);
+						Component.literal(Lang.tr("alguns itens saem e outros chegam.")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.tr("Próxima troca em ") + next + "h.").withColor(tip(C_MUTED))), mx, my);
 			}
 		}
 	}
@@ -691,7 +740,7 @@ public class MarketScreen extends Screen {
 				g.fill(x + SIDEBAR_W - 5, y + 3, x + SIDEBAR_W - 3, y + ROW_H - 3, strongest > 1 ? C_GREEN : C_RED);
 				if (hover) {
 					g.setTooltipForNextFrame(font, Component.literal(Lang.tr("Evento: ") + percent(strongest - 1, true) + Lang.tr(" nos preços"))
-							.withColor(strongest > 1 ? C_GREEN : C_RED), mx, my);
+							.withColor(tip(strongest > 1 ? C_GREEN : C_RED)), mx, my);
 				}
 			}
 		}
@@ -714,7 +763,7 @@ public class MarketScreen extends Screen {
 
 		if (rows.isEmpty()) {
 			String msg = mode == Mode.SELL ? Lang.tr("Nada para vender aqui") : Lang.tr("Nada à venda agora");
-			g.centeredText(font, msg, x0 + gridW / 2, y0 + 20, C_MUTED);
+			Theme.centered(g, font, msg, x0 + gridW / 2, y0 + 20, C_MUTED);
 		}
 
 		for (int i = scrollRow * COLS; i < rows.size() && i < (scrollRow + visibleRows) * COLS; i++) {
@@ -743,7 +792,7 @@ public class MarketScreen extends Screen {
 				g.fill(cx + CELL - 5, cy + 1, cx + CELL - 2, cy + 4, C_PURPLE);
 			}
 			if (mode == Mode.BUY && row.upcoming() && !row.forSale()) {
-				g.fill(cx, cy, cx + CELL - 1, cy + CELL - 1, 0x99171C24); // ainda não chegou: apagado
+				g.fill(cx, cy, cx + CELL - 1, cy + CELL - 1, alpha(C_PANEL, 0x99)); // ainda não chegou: apagado
 				g.fill(cx + 1, cy + 1, cx + 4, cy + 4, C_BLUE);
 			}
 			if (mode == Mode.BUY && isNew(row)) {
@@ -771,24 +820,24 @@ public class MarketScreen extends Screen {
 	private List<Component> rowTooltip(ItemRow row) {
 		List<Component> lines = new ArrayList<>();
 		lines.add(Component.literal(name(row)));
-		lines.add(Component.literal(Lang.tr("Compra: ") + (row.sellOnly() ? Lang.t("não vende", "not sold") : Economy.formatPrice(row.buyPrice()))).withColor(C_GREEN));
-		lines.add(Component.literal(Lang.tr("Venda: ") + Economy.formatPrice(row.sellPrice())).withColor(C_GOLD));
+		lines.add(Component.literal(Lang.tr("Compra: ") + (row.sellOnly() ? Lang.t("não vende", "not sold") : Economy.formatPrice(row.buyPrice()))).withColor(tip(C_GREEN)));
+		lines.add(Component.literal(Lang.tr("Venda: ") + Economy.formatPrice(row.sellPrice())).withColor(tip(C_GOLD)));
 		double change = change24(row);
-		lines.add(Component.literal(Lang.tr("24h: ") + percent(change, true)).withColor(change >= 0 ? C_GREEN : C_RED));
+		lines.add(Component.literal(Lang.tr("24h: ") + percent(change, true)).withColor(tip(change >= 0 ? C_GREEN : C_RED)));
 		if (mode == Mode.BUY && row.forSale()) {
 			lines.add(Component.literal(isNew(row) ? Lang.tr("Novo: chegou na última troca")
-					: Lang.tr("À venda há ") + row.hoursListed() + "h").withColor(isNew(row) ? C_GREEN : C_MUTED));
+					: Lang.tr("À venda há ") + row.hoursListed() + "h").withColor(tip(isNew(row) ? C_GREEN : C_MUTED)));
 		}
 		if (row.sellOnly()) {
-			lines.add(Component.literal(Lang.t("Item de progressão: só dá para vender", "Progression item: you can only sell it")).withColor(C_GOLD));
+			lines.add(Component.literal(Lang.t("Item de progressão: só dá para vender", "Progression item: you can only sell it")).withColor(tip(C_GOLD)));
 		}
 		if (Math.abs(row.eventEffect() - 1.0) > 0.02) {
-			lines.add(Component.literal(Lang.tr("Afetado por evento: ") + percent(row.eventEffect() - 1, true)).withColor(C_PURPLE));
+			lines.add(Component.literal(Lang.tr("Afetado por evento: ") + percent(row.eventEffect() - 1, true)).withColor(tip(C_PURPLE)));
 		}
 		for (MarketPayloads.LicenseRow license : data.bank().licenses()) {
 			if (license.category() == row.category()) {
 				lines.add(Component.literal(Lang.t("Licença: +", "License: +") + rate(com.cmsj.data.EconomySettings.licenses().sellBonus())
-						+ Lang.t(" na venda", " when selling")).withColor(C_GREEN));
+						+ Lang.t(" na venda", " when selling")).withColor(tip(C_GREEN)));
 			}
 		}
 		return lines;
@@ -806,8 +855,8 @@ public class MarketScreen extends Screen {
 		g.fill(x, y0, x + DETAIL_W, y1, C_PANEL);
 		ItemRow row = row(selectedId);
 		if (row == null) {
-			g.centeredText(font, Lang.tr("Selecione um item"), x + DETAIL_W / 2, y0 + 70, C_MUTED);
-			g.centeredText(font, mode == Mode.BUY ? Lang.tr("para ver preços e comprar") : Lang.tr("para ver preços e vender"),
+			Theme.centered(g, font, Lang.tr("Selecione um item"), x + DETAIL_W / 2, y0 + 70, C_MUTED);
+			Theme.centered(g, font, mode == Mode.BUY ? Lang.tr("para ver preços e comprar") : Lang.tr("para ver preços e vender"),
 					x + DETAIL_W / 2, y0 + 82, C_DISABLED);
 			return;
 		}
@@ -859,9 +908,9 @@ public class MarketScreen extends Screen {
 			g.text(font, tag, tx, iy + 20, C_GOLD, false);
 			if (mx >= tx && mx < px + w && my >= iy + 19 && my < iy + 29) {
 				g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.tr("Item de progressão")).withColor(C_GOLD),
-						Component.literal(Lang.t("O mercado compra de você, mas nunca vende,", "The market buys it from you but never sells it,")).withColor(C_MUTED),
-						Component.literal(Lang.t("porque ele leva direto ao fim de jogo.", "because it leads straight to the endgame.")).withColor(C_MUTED)), mx, my);
+						Component.literal(Lang.tr("Item de progressão")).withColor(tip(C_GOLD)),
+						Component.literal(Lang.t("O mercado compra de você, mas nunca vende,", "The market buys it from you but never sells it,")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.t("porque ele leva direto ao fim de jogo.", "because it leads straight to the endgame.")).withColor(tip(C_MUTED))), mx, my);
 			}
 		}
 
@@ -871,7 +920,7 @@ public class MarketScreen extends Screen {
 		clampQuantity();
 		smallButton(g, mx, my, px, qy, 14, "-", true, () -> quantity = Math.max(1, quantity - 1));
 		g.fill(px + 16, qy, px + 56, qy + 14, C_PANEL_2);
-		g.centeredText(font, String.valueOf(quantity), px + 36, qy + 3, C_TEXT);
+		Theme.centered(g, font, String.valueOf(quantity), px + 36, qy + 3, C_TEXT);
 		smallButton(g, mx, my, px + 58, qy, 14, "+", true, () -> quantity = Math.min(maxQ, quantity + 1));
 		int bx = px + 76;
 		for (int preset : new int[]{16, 64}) {
@@ -927,12 +976,12 @@ public class MarketScreen extends Screen {
 			});
 			if (mx >= ox && mx < ox + orderW && my >= y1 - 18 && my < y1 - 2) {
 				g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.tr("Ordem de compra: ") + quantity + "×").withColor(C_BLUE),
+						Component.literal(Lang.tr("Ordem de compra: ") + quantity + "×").withColor(tip(C_BLUE)),
 						Component.literal(row.forSale() ? Lang.tr("Compra sozinho se o preço cair 10%.")
-								: Lang.tr("Compra sozinho quando o item voltar à vitrine.")).withColor(C_MUTED),
-						Component.literal(Lang.tr("Vale por 72h. Veja e cancele na aba Carreira.")).withColor(C_MUTED),
+								: Lang.tr("Compra sozinho quando o item voltar à vitrine.")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.tr("Vale por 72h. Veja e cancele na aba Carreira.")).withColor(tip(C_MUTED)),
 						Component.literal(Lang.tr("Ordens: ") + data.career().orders().size() + "/"
-								+ CareerLevels.maxOrders(data.career().level())).withColor(C_MUTED)), mx, my);
+								+ CareerLevels.maxOrders(data.career().level())).withColor(tip(C_MUTED))), mx, my);
 			}
 		}
 		if (mode == Mode.BUY && row.upcoming() && !row.forSale()) {
@@ -957,7 +1006,7 @@ public class MarketScreen extends Screen {
 		float[] values = viewHistory(row);
 		float basePrice = (float) viewBase(row);
 		if (values.length < 2) {
-			g.centeredText(font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
+			Theme.centered(g, font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
 			return;
 		}
 		float min = basePrice;
@@ -1000,7 +1049,7 @@ public class MarketScreen extends Screen {
 			int idx = (int) Math.round((double) (mx - x) / (w - 1) * (values.length - 1));
 			idx = Math.clamp(idx, 0, values.length - 1);
 			int hoursAgo = values.length - 1 - idx;
-			g.fill(mx, y, mx + 1, y + h, 0x60FFFFFF);
+			g.fill(mx, y, mx + 1, y + h, alpha(C_TEXT, 0x60));
 			g.setTooltipForNextFrame(font, Component.literal(Economy.formatPrice(values[idx])
 					+ (hoursAgo == 0 ? Lang.tr(" (agora)") : Lang.tr(" (há ") + hoursAgo + Lang.tr("h)"))), mx, my);
 		}
@@ -1043,8 +1092,8 @@ public class MarketScreen extends Screen {
 		int x0 = left + 8;
 		g.fill(x0, y0, left + W - 8, y1, C_PANEL);
 		if (offers.isEmpty() && auctions.isEmpty()) {
-			g.centeredText(font, Lang.tr("Nenhuma oferta especial agora."), left + W / 2, y0 + 70, C_MUTED);
-			g.centeredText(font, Lang.tr("Novas ofertas encantadas aparecem a cada dia; leilões, de vez em quando."), left + W / 2, y0 + 82, C_DISABLED);
+			Theme.centered(g, font, Lang.tr("Nenhuma oferta especial agora."), left + W / 2, y0 + 70, C_MUTED);
+			Theme.centered(g, font, Lang.tr("Novas ofertas encantadas aparecem a cada dia; leilões, de vez em quando."), left + W / 2, y0 + 82, C_DISABLED);
 			return;
 		}
 		int cardW = 136;
@@ -1112,7 +1161,7 @@ public class MarketScreen extends Screen {
 	/** Card de leilão: lance atual, quem lidera, tempo e botão de lance (sai do bolso). */
 	private void drawAuction(GuiGraphicsExtractor g, int mx, int my, MarketPayloads.AuctionRow a, int cx, int cy,
 			int cardW, int cardH, List<Runnable> tooltips) {
-		int accent = 0xFFFF8A3D;
+		int accent = C_ORANGE;
 		boolean hover = mx >= cx && mx < cx + cardW && my >= cy && my < cy + cardH;
 		g.fill(cx - 1, cy - 1, cx + cardW + 1, cy + cardH + 1, hover ? accent : C_BORDER);
 		g.fill(cx, cy, cx + cardW, cy + cardH, C_PANEL_2);
@@ -1238,14 +1287,14 @@ public class MarketScreen extends Screen {
 
 	private List<Component> reputationTooltip(MarketPayloads.ContractView view, ReputationLevel current) {
 		List<Component> lines = new ArrayList<>();
-		lines.add(Component.literal(Lang.tr("Reputação com os aldeões")).withColor(C_GOLD));
-		lines.add(Component.literal(Lang.tr("Contratos concluídos: ") + view.completed()).withColor(C_MUTED));
+		lines.add(Component.literal(Lang.tr("Reputação com os aldeões")).withColor(tip(C_GOLD)));
+		lines.add(Component.literal(Lang.tr("Contratos concluídos: ") + view.completed()).withColor(tip(C_MUTED)));
 		for (ReputationLevel l : ReputationLevel.values()) {
 			String text = (l == current ? "» " : "   ") + l.label() + " (" + l.minPoints + "): " + l.slots
 					+ Lang.tr(" ativos, nível até ") + l.maxTier + ", " + l.discountPercent + Lang.tr("% desconto");
-			lines.add(Component.literal(text).withColor(l == current ? C_TEXT : C_MUTED));
+			lines.add(Component.literal(text).withColor(tip(l == current ? C_TEXT : C_MUTED)));
 		}
-		lines.add(Component.literal(Lang.tr("Concluir dá reputação; atrasar ou abandonar tira.")).withColor(C_MUTED));
+		lines.add(Component.literal(Lang.tr("Concluir dá reputação; atrasar ou abandonar tira.")).withColor(tip(C_MUTED)));
 		return lines;
 	}
 
@@ -1285,20 +1334,20 @@ public class MarketScreen extends Screen {
 		if (hover) {
 			List<Component> lines = new ArrayList<>();
 			lines.add(Component.literal(c.giver() + (c.caravan() ? Lang.tr(" — CARAVANA") : c.urgent() ? Lang.tr(" — URGENTE") : ""))
-					.withColor(c.caravan() ? C_PURPLE : c.urgent() ? C_GOLD : C_TEXT));
+					.withColor(tip(c.caravan() ? C_PURPLE : c.urgent() ? C_GOLD : C_TEXT)));
 			lines.add(Component.literal(Lang.tr("Entregar ") + c.quantity() + "× " + stack.getHoverName().getString()));
-			lines.add(Component.literal(Lang.tr("Recompensa: ") + Economy.format(c.reward())).withColor(C_GOLD));
-			lines.add(Component.literal(Lang.tr("Prazo: ") + c.deadlineHours() + Lang.t("h depois de aceitar (só conta com você online)", "h after accepting (only counts while you're online)")).withColor(C_MUTED));
-			lines.add(Component.literal(Lang.tr("Reputação: +") + c.repGain() + Lang.tr(" ao concluir, -") + c.failPenalty() + Lang.tr(" se atrasar")).withColor(C_MUTED));
-			lines.add(Component.literal(Lang.tr("Some do quadro em ") + c.hoursLeft() + "h").withColor(C_MUTED));
+			lines.add(Component.literal(Lang.tr("Recompensa: ") + Economy.format(c.reward())).withColor(tip(C_GOLD)));
+			lines.add(Component.literal(Lang.tr("Prazo: ") + c.deadlineHours() + Lang.t("h depois de aceitar (só conta com você online)", "h after accepting (only counts while you're online)")).withColor(tip(C_MUTED)));
+			lines.add(Component.literal(Lang.tr("Reputação: +") + c.repGain() + Lang.tr(" ao concluir, -") + c.failPenalty() + Lang.tr(" se atrasar")).withColor(tip(C_MUTED)));
+			lines.add(Component.literal(Lang.tr("Some do quadro em ") + c.hoursLeft() + "h").withColor(tip(C_MUTED)));
 			if (minecraft != null && minecraft.player != null) {
 				int owned = MarketEngine.countSellable(minecraft.player.getInventory(), stack.getItem());
-				lines.add(Component.literal(Lang.tr("Você tem ") + owned + Lang.tr(" no inventário")).withColor(owned >= c.quantity() ? C_GREEN : C_MUTED));
+				lines.add(Component.literal(Lang.tr("Você tem ") + owned + Lang.tr(" no inventário")).withColor(tip(owned >= c.quantity() ? C_GREEN : C_MUTED)));
 			}
 			if (locked) {
-				lines.add(Component.literal(Lang.tr("Precisa de reputação ") + ReputationLevel.requiredFor(c.tier()).label()).withColor(C_RED));
+				lines.add(Component.literal(Lang.tr("Precisa de reputação ") + ReputationLevel.requiredFor(c.tier()).label()).withColor(tip(C_RED)));
 			} else if (!hasSlot) {
-				lines.add(Component.literal(Lang.tr("Você já está no limite de contratos ativos")).withColor(C_RED));
+				lines.add(Component.literal(Lang.tr("Você já está no limite de contratos ativos")).withColor(tip(C_RED)));
 			}
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
 		}
@@ -1330,7 +1379,7 @@ public class MarketScreen extends Screen {
 		int delivered = (int) ((long) barW * c.delivered() / Math.max(1, c.quantity()));
 		int pendingW = (int) ((long) barW * canGive / Math.max(1, c.quantity()));
 		g.fill(barX, y + 12, barX + barW, y + 15, C_PANEL);
-		g.fill(barX + delivered, y + 12, barX + delivered + pendingW, y + 15, 0xFF2E7D4F);
+		g.fill(barX + delivered, y + 12, barX + delivered + pendingW, y + 15, shade(C_GREEN, 0.6));
 		g.fill(barX, y + 12, barX + delivered, y + 15, C_GREEN);
 
 		String progress = c.delivered() + "/" + c.quantity() + (owned > 0 ? "  (+" + owned + Lang.tr(" no inv.)") : "");
@@ -1372,19 +1421,19 @@ public class MarketScreen extends Screen {
 		int x0 = left + 8;
 		int fullW = W - 16;
 		g.fill(x0, y0, x0 + fullW, y1, C_PANEL);
-		g.text(font, Lang.t("Licenças de venda", "Selling licenses"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Licenças de venda", "Selling licenses"), x0 + 6, y0 + 5, C_ACCENT, false);
 		String info = "+" + rate(settings.sellBonus()) + Lang.t(" na venda • ", " when selling • ") + Economy.format(settings.cost())
 				+ " / " + settings.days() + Lang.t(" dias • máx. ", " days • max ") + settings.maxActive();
 		g.text(font, info, x0 + fullW - 6 - font.width(info), y0 + 5, C_MUTED, false);
 		if (mx >= x0 && mx < x0 + fullW && my >= y0 && my < y0 + 15) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Licenças", "Licenses")).withColor(C_GOLD),
+					Component.literal(Lang.t("Licenças", "Licenses")).withColor(tip(C_GOLD)),
 					Component.literal(Lang.t("Cada licença dá +" + rate(settings.sellBonus()) + " ao vender itens daquela categoria no mercado.",
-							"Each license gives +" + rate(settings.sellBonus()) + " when selling that category at the market.")).withColor(C_MUTED),
+							"Each license gives +" + rate(settings.sellBonus()) + " when selling that category at the market.")).withColor(tip(C_MUTED)),
 					Component.literal(Lang.t("Comprar de novo renova: soma mais " + settings.days() + " dias.",
-							"Buying again renews it: adds " + settings.days() + " more days.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Cobra da conta corrente e, se faltar, do bolso.", "Paid from your account, then your pocket.")).withColor(C_MUTED),
-					Component.literal(Lang.t("O prazo só corre com você online.", "Only counts down while you're online.")).withColor(C_DISABLED)), mx, my));
+							"Buying again renews it: adds " + settings.days() + " more days.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Cobra da conta corrente e, se faltar, do bolso.", "Paid from your account, then your pocket.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("O prazo só corre com você online.", "Only counts down while you're online.")).withColor(tip(C_DISABLED))), mx, my));
 		}
 		MarketCategory[] categories = MarketCategory.values();
 		int rowH = Math.min(18, (y1 - y0 - 20) / categories.length);
@@ -1419,22 +1468,33 @@ public class MarketScreen extends Screen {
 			if (hover && !canBuy && !pending) {
 				String why = money < settings.cost() ? Lang.t("Dinheiro insuficiente (conta + bolso).", "Not enough money (account + pocket).")
 						: Lang.t("Limite de " + settings.maxActive() + " licenças ao mesmo tempo.", "Limit of " + settings.maxActive() + " licenses at a time.");
-				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(Component.literal(why).withColor(C_RED)), mx, my));
+				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(Component.literal(why).withColor(tip(C_RED))), mx, my));
 			}
 		}
 	}
 
 	// ---------------------------------------------------------------- lojas
 
+	/** "usadas/limite" das lojas da empresa do jogador. */
+	private String firmShopSlots() {
+		var firm = data.firm();
+		return firm.shops().stream().filter(FirmPayloads.ShopRow::linked).count() + "/"
+				+ com.cmsj.firm.FirmLevels.shopLimitAt(firm.finance().level());
+	}
+
 	private void drawShops(GuiGraphicsExtractor g, int mx, int my, int y0, int y1, List<Runnable> tooltips) {
 		MarketPayloads.CareerView career = data.career();
 		int maxShops = CareerLevels.maxShops(career.level());
+		// Lojas próprias e, se tem empresa, as vagas dela (somando as de todos os membros).
+		long mineLinked = data.firm().shops().stream().filter(s -> s.linked() && s.mine()).count();
+		String shopsTitle = Lang.t("Próprias ", "Own ") + (career.shops().size() - mineLinked) + "/" + maxShops
+				+ (data.firm().firmId() < 0 ? "" : Lang.t(" • Empresa ", " • Company ") + firmShopSlots());
 		int x0 = left + 8;
 		int fullW = W - 16;
 		g.fill(x0, y0, x0 + fullW, y1, C_PANEL);
-		g.text(font, Lang.t("Minhas lojas ", "My shops ") + career.shops().size() + "/" + maxShops, x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, shopsTitle, x0 + 6, y0 + 5, C_GOLD, false);
 		String hint = Lang.t("Criar: abra um baú e clique em \"Transformar em loja\"", "Create: open a chest and click \"Turn into shop\"");
-		com.cmsj.client.ScrollText.draw(g, font, hint, fullW - 110, x0 + fullW - 6 - Math.min(font.width(hint), fullW - 110), y0 + 5, C_MUTED, false);
+		com.cmsj.client.ScrollText.draw(g, font, hint, fullW - 160, x0 + fullW - 6 - Math.min(font.width(hint), fullW - 160), y0 + 5, C_MUTED, false);
 		if (maxShops == 0) {
 			g.text(font, Lang.tr("Libera no nível 4 da carreira."), x0 + 6, y0 + 22, C_DISABLED, false);
 			return;
@@ -1454,17 +1514,31 @@ public class MarketScreen extends Screen {
 		g.text(font, Lang.t("Última hora", "Last hour"), rx + 240, ty0, C_DISABLED, false);
 		g.text(font, Lang.t("Margem", "Margin"), rx + rw - 48, ty0, C_DISABLED, false);
 		int visible = (y1 - y0 - 30) / rowH;
-		for (int i = 0; i < career.shops().size() && i < visible; i++) {
-			MarketPayloads.ShopRow shop = career.shops().get(i);
+		int maxScroll = Math.max(0, career.shops().size() - visible);
+		shopScroll = Math.clamp(shopScroll, 0, maxScroll);
+		if (maxScroll > 0) {
+			int trackY = y0 + 29;
+			int trackH = visible * rowH - 1;
+			int thumbH = Math.max(10, trackH * visible / career.shops().size());
+			int thumbY = trackY + (trackH - thumbH) * shopScroll / maxScroll;
+			g.fill(rx + rw + 1, trackY, rx + rw + 3, trackY + trackH, C_PANEL_2);
+			g.fill(rx + rw + 1, thumbY, rx + rw + 3, thumbY + thumbH, C_MUTED);
+		}
+		for (int i = 0; shopScroll + i < career.shops().size() && i < visible; i++) {
+			MarketPayloads.ShopRow shop = career.shops().get(shopScroll + i);
 			int oy = y0 + 29 + i * rowH;
 			g.fill(rx, oy, rx + rw, oy + rowH - 1, C_PANEL_2);
 			int statusColor = shop.status() == 0 ? C_GREEN : shop.status() == 1 ? C_GOLD : C_RED;
 			g.fill(rx + 3, oy + 5, rx + 6, oy + 12, statusColor);
 			String where = shop.x() + " " + shop.y() + " " + shop.z();
 			String dim = shop.dimension().replace("minecraft:", "");
-			g.text(font, where, rx + 10, oy + 5, C_TEXT, false);
-			g.text(font, dim, rx + 14 + font.width(where), oy + 5, C_DISABLED, false);
-			String status = shop.status() == 0 ? Lang.tr("Aberta") : shop.status() == 1 ? Lang.t("Vazia", "Empty") : Lang.t("Baú sumiu", "Chest gone");
+			if (shop.category() >= 0) {
+				g.item(new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(MarketCategory.byOrdinal(shop.category()).icon))), rx + 9, oy);
+			}
+			g.text(font, where, rx + 29, oy + 5, C_TEXT, false);
+			com.cmsj.client.ScrollText.draw(g, font, dim, Math.max(10, 115 - font.width(where)), rx + 33 + font.width(where), oy + 5, C_DISABLED, false);
+			String status = shop.status() == 0 ? Lang.tr("Aberta") : shop.status() == 1 ? Lang.t("Vazia", "Empty")
+					: shop.status() == 3 ? Lang.t("Parada", "Paused") : Lang.t("Baú sumiu", "Chest gone");
 			g.text(font, status, rx + 150, oy + 5, statusColor, false);
 			String last = shop.lastSold() > 0 ? shop.lastSold() + Lang.t(" itens +", " items +") + Economy.format(shop.lastRevenue()) : "—";
 			com.cmsj.client.ScrollText.draw(g, font, last, rw - 240 - 70, rx + 240, oy + 5, shop.lastSold() > 0 ? C_GOLD : C_DISABLED, false);
@@ -1483,16 +1557,18 @@ public class MarketScreen extends Screen {
 			}
 			if (mx >= rx && mx < mX && my >= oy && my < oy + rowH - 1) {
 				String full = shop.status() == 0 ? Lang.tr("Aberta") : shop.status() == 1 ? Lang.tr("Vazia: coloque itens no baú")
+						: shop.status() == 3 ? Lang.t("Parada: acima do limite de lojas", "Paused: over the shop limit")
 						: Lang.tr("O baú sumiu (quebrado ou trocado)");
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.tr("Loja em ") + where + " (" + dim + ")").withColor(C_TEXT),
-						Component.literal(full).withColor(statusColor),
+						Component.literal(Lang.tr("Loja em ") + where + " (" + dim + ")").withColor(tip(C_TEXT)),
+						Component.literal(Lang.t("Tipo: ", "Type: ") + (shop.category() < 0 ? "—" : MarketCategory.byOrdinal(shop.category()).label())).withColor(tip(C_BLUE)),
+						Component.literal(full).withColor(tip(statusColor)),
 						Component.literal(Lang.tr("Última hora: ") + shop.lastSold() + Lang.tr(" itens, ") + Economy.format(shop.lastRevenue()))
-								.withColor(C_MUTED),
-						Component.literal(Lang.tr("Total vendido: ") + Economy.format(shop.revenueTotal())).withColor(C_GOLD),
-						Component.literal(Lang.tr("Margem +") + shop.marginPercent() + Lang.tr("%: clique no botão para trocar.")).withColor(C_MUTED),
+								.withColor(tip(C_MUTED)),
+						Component.literal(Lang.tr("Total vendido: ") + Economy.format(shop.revenueTotal())).withColor(tip(C_GOLD)),
+						Component.literal(Lang.tr("Margem +") + shop.marginPercent() + Lang.tr("%: clique no botão para trocar.")).withColor(tip(C_MUTED)),
 						Component.literal(Lang.t("Para fechar a loja, abra o baú e use \"Fechar loja\".",
-								"To close the shop, open the chest and use \"Close shop\".")).withColor(C_DISABLED)),
+								"To close the shop, open the chest and use \"Close shop\".")).withColor(tip(C_DISABLED))),
 						mx, my));
 			}
 		}
@@ -1505,7 +1581,7 @@ public class MarketScreen extends Screen {
 		if (enabled) {
 			g.fill(x, y + 10, x + w, y + 11, accent); // filete da cor embaixo
 		}
-		g.centeredText(font, label, x + w / 2, y + 2, enabled ? C_BUTTON_TEXT : C_DISABLED);
+		Theme.centered(g, font, label, x + w / 2, y + 2, enabled ? C_BUTTON_TEXT : C_DISABLED);
 		if (enabled) {
 			building.add(new Hotspot(x, y, w, 11, action));
 		}
@@ -1525,7 +1601,7 @@ public class MarketScreen extends Screen {
 		// Faixa do nível.
 		g.fill(x0, y0, x0 + fullW, y0 + 20, C_PANEL);
 		String lvl = Lang.tr("Nível ") + level;
-		g.text(font, lvl, x0 + 6, y0 + 6, C_GOLD, true);
+		g.text(font, lvl, x0 + 6, y0 + 6, C_GOLD, !isLight());
 		String title = CareerLevels.title(level);
 		g.text(font, title, x0 + 12 + font.width(lvl), y0 + 6, C_TEXT, false);
 		int barX = x0 + 18 + font.width(lvl) + font.width(title);
@@ -1539,11 +1615,11 @@ public class MarketScreen extends Screen {
 		g.text(font, xpText, barX + barW + 6, y0 + 6, C_MUTED, false);
 		if (mx >= x0 && mx < x0 + fullW && my >= y0 && my < y0 + 20) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.tr("Carreira de Comerciante")).withColor(C_GOLD),
-					Component.literal(Lang.tr("XP vem de: vender (mercado e lojas), vender um item")).withColor(C_MUTED),
-					Component.literal(Lang.tr("pela primeira vez, contratos e metas do dia.")).withColor(C_MUTED),
-					Component.literal(Lang.tr("Itens da categoria da temporada dão XP em dobro.")).withColor(C_MUTED),
-					Component.literal(Lang.tr("XP total: ") + career.xp()).withColor(C_TEXT)), mx, my));
+					Component.literal(Lang.tr("Carreira de Comerciante")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.tr("XP vem de: vender (mercado e lojas), vender um item")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("pela primeira vez, contratos e metas do dia.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("Itens da categoria da temporada dão XP em dobro.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("XP total: ") + career.xp()).withColor(tip(C_TEXT))), mx, my));
 		}
 
 		// Trilha de recompensas (esquerda).
@@ -1571,18 +1647,18 @@ public class MarketScreen extends Screen {
 				g.fill(x0, ry, x0 + 2, ry + 17, C_GOLD);
 			}
 			String badge = String.valueOf(reward.level());
-			g.fill(x0 + 4, ry + 3, x0 + 20, ry + 14, unlocked ? 0xFF3A5A2E : C_BG);
-			g.centeredText(font, badge, x0 + 12, ry + 5, unlocked ? C_GREEN : C_MUTED);
+			g.fill(x0 + 4, ry + 3, x0 + 20, ry + 14, unlocked ? shade(C_GREEN, 0.4) : C_BG);
+			Theme.centered(g, font, badge, x0 + 12, ry + 5, unlocked ? C_GREEN : C_MUTED);
 			com.cmsj.client.ScrollText.draw(g, font, reward.title(), colW - 40, x0 + 25, ry + 5, unlocked ? C_TEXT : next ? C_GOLD : C_MUTED, false);
 			if (unlocked) {
 				g.text(font, "✔", x0 + colW - 12, ry + 5, C_GREEN, false);
 			}
 			if (hover) {
 				List<Component> lines = new ArrayList<>();
-				lines.add(Component.literal(Lang.tr("Nível ") + reward.level() + ": " + reward.title()).withColor(C_GOLD));
-				lines.add(Component.literal(reward.description()).withColor(C_TEXT));
+				lines.add(Component.literal(Lang.tr("Nível ") + reward.level() + ": " + reward.title()).withColor(tip(C_GOLD)));
+				lines.add(Component.literal(reward.description()).withColor(tip(C_TEXT)));
 				lines.add(Component.literal(unlocked ? Lang.tr("Liberado") : Lang.tr("Faltam ")
-						+ (CareerLevels.xpAt(reward.level()) - career.xp()) + " XP").withColor(unlocked ? C_GREEN : C_MUTED));
+						+ (CareerLevels.xpAt(reward.level()) - career.xp()) + " XP").withColor(tip(unlocked ? C_GREEN : C_MUTED)));
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
 			}
 		}
@@ -1613,12 +1689,12 @@ public class MarketScreen extends Screen {
 		g.text(font, sText, rx + 8 + sbW, y0 + 38, career.seasonDone() ? C_GREEN : C_MUTED, false);
 		if (mx >= rx && mx < rx + rw && my >= y0 + 24 && my < y0 + 50) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.tr("Temporada de ") + theme.label()).withColor(C_PURPLE),
+					Component.literal(Lang.tr("Temporada de ") + theme.label()).withColor(tip(C_PURPLE)),
 					Component.literal(Lang.tr("Dura ") + com.cmsj.career.CareerEngine.SEASON_DAYS + Lang.tr(" dias de jogo. Vender ou entregar itens de"))
-							.withColor(C_MUTED),
-					Component.literal(theme.label() + Lang.tr(" dá XP em dobro e pontos de temporada.")).withColor(C_MUTED),
-					Component.literal(Lang.tr("Ao chegar em ") + career.seasonGoal() + Lang.tr(" pontos: prêmio em dinheiro.")).withColor(C_MUTED),
-					Component.literal(Lang.tr("Perder uma temporada não tira nada: a próxima começa do zero.")).withColor(C_MUTED)), mx, my));
+							.withColor(tip(C_MUTED)),
+					Component.literal(theme.label() + Lang.tr(" dá XP em dobro e pontos de temporada.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("Ao chegar em ") + career.seasonGoal() + Lang.tr(" pontos: prêmio em dinheiro.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("Perder uma temporada não tira nada: a próxima começa do zero.")).withColor(tip(C_MUTED))), mx, my));
 		}
 
 		// Metas do dia.
@@ -1638,10 +1714,10 @@ public class MarketScreen extends Screen {
 				String prog = goal.money() ? Economy.format(goal.progress()) + " / " + Economy.format(goal.target())
 						: goal.progress() + " / " + goal.target();
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(goal.description()).withColor(C_TEXT),
-						Component.literal(Lang.tr("Progresso: ") + prog).withColor(C_MUTED),
-						Component.literal(Lang.tr("Recompensa: ") + goal.xp() + Lang.tr(" XP (todas as 3: +50 XP)")).withColor(C_GOLD),
-						Component.literal(Lang.tr("Novas metas a cada dia de jogo.")).withColor(C_MUTED)), mx, my));
+						Component.literal(goal.description()).withColor(tip(C_TEXT)),
+						Component.literal(Lang.tr("Progresso: ") + prog).withColor(tip(C_MUTED)),
+						Component.literal(Lang.tr("Recompensa: ") + goal.xp() + Lang.tr(" XP (todas as 3: +50 XP)")).withColor(tip(C_GOLD)),
+						Component.literal(Lang.tr("Novas metas a cada dia de jogo.")).withColor(tip(C_MUTED))), mx, my));
 			}
 		}
 
@@ -1678,7 +1754,7 @@ public class MarketScreen extends Screen {
 		boolean hover = mx >= x && mx < x + w && my >= y && my < y + 12;
 		g.fill(x, y, x + w, y + 12, active ? C_PANEL_2 : hover ? C_HOVER : C_PANEL);
 		if (active) {
-			g.fill(x, y + 11, x + w, y + 12, C_GOLD);
+			g.fill(x, y + 11, x + w, y + 12, C_ACCENT);
 		}
 		g.text(font, label, x + 5, y + 2, active ? C_TEXT : C_MUTED, false);
 		building.add(new Hotspot(x, y, w, 12, action));
@@ -1746,7 +1822,7 @@ public class MarketScreen extends Screen {
 		int px = rx + 6;
 		int w = rw - 12;
 		g.fill(rx, y0, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.t("Transferir dinheiro", "Send money"), px, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Transferir dinheiro", "Send money"), px, y0 + 5, C_ACCENT, false);
 		MarketPayloads.PlayerRow target = null;
 		for (MarketPayloads.PlayerRow p : data.players()) {
 			if (p.uuid().equals(transferTarget)) {
@@ -1833,7 +1909,7 @@ public class MarketScreen extends Screen {
 		g.fill(x, y, x + w, y + 23, C_PANEL_2);
 		g.text(font, label, x + 5, y + 3, C_MUTED, false);
 		String v = Economy.format(value);
-		g.text(font, v, x + w - 5 - font.width(v), y + 3, color, true);
+		g.text(font, v, x + w - 5 - font.width(v), y + 3, color, !isLight());
 		com.cmsj.client.ScrollText.draw(g, font, note, w - 10, x + 5, y + 13, noteColor, false);
 	}
 
@@ -1844,18 +1920,18 @@ public class MarketScreen extends Screen {
 
 		// Conta corrente.
 		g.fill(x0, y0, x0 + colW, y1, C_PANEL);
-		g.text(font, Lang.tr("Conta corrente"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.tr("Conta corrente"), x0 + 6, y0 + 5, C_ACCENT, false);
 		boolean near = bank.nearBranch();
 		String branch = near ? Lang.t("● Caixa por perto", "● Cash machine nearby") : Lang.t("○ Longe de um Caixa", "○ No cash machine nearby");
 		int branchX = x0 + colW - 6 - font.width(branch);
 		g.text(font, branch, branchX, y0 + 5, near ? C_GREEN : C_RED, false);
 		if (mx >= branchX && mx < x0 + colW && my >= y0 + 3 && my < y0 + 14) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Agência", "Bank branch")).withColor(C_GOLD),
-					Component.literal(Lang.t("Depositar e sacar só perto (6 blocos) de um", "Deposit and withdraw only within 6 blocks")).withColor(C_MUTED),
-					Component.literal(Lang.t("Caixa Eletrônico ou do sino de uma vila.", "of a Cash Machine or a village bell.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Receita: blocos de ferro, ouro, vidro e redstone.", "Recipe: iron blocks, gold, glass pane and redstone.")).withColor(C_DISABLED),
-					Component.literal(Lang.t("Empréstimos e ações funcionam em qualquer lugar.", "Loans and stocks work anywhere.")).withColor(C_DISABLED)), mx, my));
+					Component.literal(Lang.t("Agência", "Bank branch")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Depositar e sacar só perto (6 blocos) de um", "Deposit and withdraw only within 6 blocks")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Caixa Eletrônico ou do sino de uma vila.", "of a Cash Machine or a village bell.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Receita: blocos de ferro, ouro, vidro e redstone.", "Recipe: iron blocks, gold, glass pane and redstone.")).withColor(tip(C_DISABLED)),
+					Component.literal(Lang.t("Empréstimos e ações funcionam em qualquer lugar.", "Loans and stocks work anywhere.")).withColor(tip(C_DISABLED))), mx, my));
 		}
 		moneyCard(g, x0 + 6, y0 + 17, colW - 12, Lang.tr("No bolso"), data.balance(), C_GOLD, Lang.t("Compra no mercado • " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " some se morrer", "Buys at the market • " + rate(com.cmsj.data.EconomySettings.bank().deathLoss()) + " lost on death"), C_RED);
 		moneyCard(g, x0 + 6, y0 + 43, colW - 12, Lang.tr("Na conta"), bank.account(), C_GREEN, Lang.tr("Segura • saque para gastar"), C_MUTED);
@@ -1895,7 +1971,7 @@ public class MarketScreen extends Screen {
 		int rx = x0 + colW + 6;
 		int rw = W - 16 - colW - 6;
 		g.fill(rx, y0, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.tr("Empréstimos"), rx + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.tr("Empréstimos"), rx + 6, y0 + 5, C_ACCENT, false);
 		int stars = ReputationLevel.of(data.contracts().reputation()).maxTier;
 		String starText = "★".repeat(stars) + "☆".repeat(5 - stars);
 		g.text(font, starText, rx + rw - 6 - font.width(starText), y0 + 5, C_GOLD, false);
@@ -1903,13 +1979,13 @@ public class MarketScreen extends Screen {
 		g.text(font, Lang.t("Juros " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + "/h compostos • prazo " + com.cmsj.data.EconomySettings.bank().loanDays() + " dias", rate(com.cmsj.data.EconomySettings.bank().loanRate()) + "/h compound interest • " + com.cmsj.data.EconomySettings.bank().loanDays() + "-day term"), rx + 6, y0 + 29, C_MUTED, false);
 		if (mx >= rx && mx < rx + rw && my >= y0 + 16 && my < y0 + 37) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.tr("Limite por estrela dos contratos") + "  " + starText).withColor(C_GOLD),
-					Component.literal("★ $10 • ★★ $50 • ★★★ $200 • ★★★★ $750 • ★★★★★ $2.500").withColor(C_MUTED),
-					Component.literal(Lang.t("Juros sobre juros: a dívida cresce " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " a cada hora (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/dia).", "Compound interest: debt grows " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " every hour (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/day).")).withColor(C_MUTED),
-Component.literal(Lang.t("Prazo e juros só correm enquanto você está online.", "Deadline and interest only run while you're online.")).withColor(C_MUTED),
-					Component.literal(Lang.tr("No vencimento o banco cobra da conta corrente.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Se não der: -25 de reputação, juros sobem (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)", "If it can't: -25 reputation, interest rises (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)")).withColor(C_RED),
-					Component.literal(Lang.tr("e -10 de reputação por dia de atraso.")).withColor(C_RED)), mx, my));
+					Component.literal(Lang.tr("Limite por estrela dos contratos") + "  " + starText).withColor(tip(C_GOLD)),
+					Component.literal("★ $10 • ★★ $50 • ★★★ $200 • ★★★★ $750 • ★★★★★ $2.500").withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Juros sobre juros: a dívida cresce " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " a cada hora (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/dia).", "Compound interest: debt grows " + rate(com.cmsj.data.EconomySettings.bank().loanRate()) + " every hour (≈" + rate(Math.pow(1 + com.cmsj.data.EconomySettings.bank().loanRate(), 24) - 1) + "/day).")).withColor(tip(C_MUTED)),
+Component.literal(Lang.t("Prazo e juros só correm enquanto você está online.", "Deadline and interest only run while you're online.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.tr("No vencimento o banco cobra da conta corrente.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Se não der: -25 de reputação, juros sobem (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)", "If it can't: -25 reputation, interest rises (" + rate(com.cmsj.data.EconomySettings.bank().overdueRate()) + "/h)")).withColor(tip(C_RED)),
+					Component.literal(Lang.tr("e -10 de reputação por dia de atraso.")).withColor(tip(C_RED))), mx, my));
 		}
 
 		if (bank.loans().isEmpty()) {
@@ -1934,9 +2010,9 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 					C_GREEN, () -> bankAction(MarketPayloads.BankAction.REPAY_LOAN, 0, loan.id()));
 			if (mx >= rx + rw - 60 && mx < rx + rw - 8 && my >= ly + 17 && my < ly + 28) {
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.tr("Pagar ") + Economy.format(loan.debt())).withColor(C_GREEN),
-						Component.literal(Lang.tr("Sai primeiro da conta corrente e, se faltar, do bolso.")).withColor(C_MUTED),
-						Component.literal(Lang.tr("Se não der tudo, paga o que tiver.")).withColor(C_MUTED)), mx, my));
+						Component.literal(Lang.tr("Pagar ") + Economy.format(loan.debt())).withColor(tip(C_GREEN)),
+						Component.literal(Lang.tr("Sai primeiro da conta corrente e, se faltar, do bolso.")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.tr("Se não der tudo, paga o que tiver.")).withColor(tip(C_MUTED))), mx, my));
 			}
 		}
 
@@ -1987,12 +2063,12 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			if (mx >= bx && mx < bx + bw && my >= y0 + 42 && my < y0 + 58) {
 				long payout = Math.round(Math.max(typed, 0) * (1 + term.effectiveRate()));
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.t("Aplicar por " + term.days() + " dia(s)", "Invest for " + term.days() + " day(s)")).withColor(C_GREEN),
+						Component.literal(Lang.t("Aplicar por " + term.days() + " dia(s)", "Invest for " + term.days() + " day(s)")).withColor(tip(C_GREEN)),
 						Component.literal(typed > 0 ? Economy.format(typed) + " → " + Economy.format(payout)
-								: Lang.t("Digite o valor no campo \"Valor $\".", "Type the amount in the \"Valor $\" box.")).withColor(C_GOLD),
+								: Lang.t("Digite o valor no campo \"Valor $\".", "Type the amount in the \"Valor $\" box.")).withColor(tip(C_GOLD)),
 						Component.literal(Lang.t("Mínimo " + Economy.format(settings.minAmount()) + " • até " + settings.maxActive() + " aplicações",
-								"Minimum " + Economy.format(settings.minAmount()) + " • up to " + settings.maxActive() + " investments")).withColor(C_MUTED),
-						Component.literal(Lang.t("O dinheiro fica preso até o vencimento.", "The money is locked until maturity.")).withColor(C_RED)), mx, my));
+								"Minimum " + Economy.format(settings.minAmount()) + " • up to " + settings.maxActive() + " investments")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.t("O dinheiro fica preso até o vencimento.", "The money is locked until maturity.")).withColor(tip(C_RED))), mx, my));
 			}
 		}
 		String reason = full ? Lang.t("Limite de " + settings.maxActive() + " aplicações.", "Limit of " + settings.maxActive() + " investments.")
@@ -2024,7 +2100,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int x0 = left + 8;
 		int fullW = W - 16;
 		g.fill(x0, y0, x0 + fullW, y1, C_PANEL);
-		g.text(font, Lang.t("Seguro de vida", "Life insurance"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Seguro de vida", "Life insurance"), x0 + 6, y0 + 5, C_ACCENT, false);
 		drawInsurancePanel(g, mx, my, x0, fullW, y0 + 4, tooltips);
 	}
 
@@ -2083,13 +2159,6 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 
 	// ---------------------------------------------------------------- terras
 
-	private static final int C_LAND_FREE = 0xFF2B3340;
-	private static final int C_LAND_MINE = 0xFF2F7D4A;
-	private static final int C_LAND_FRIEND = 0xFF2D5F8A;
-	private static final int C_LAND_OTHER = 0xFF8A3B36;
-	private static final int C_LAND_BLOCKED = 0xFF5B3F86;
-	private static final int C_LAND_UNKNOWN = 0xFF12161C;
-	private static final int C_LAND_FIRM = 0xFF9A7A1E;
 	private static final int LAND_LIST_W = 236;
 	private EditBox friendBox;
 	/** Chunk escolhido no mapa (coordenadas de chunk do mundo); null = o do jogador. */
@@ -2171,8 +2240,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				if (hover) {
 					String label = land.label(dx, dz);
 					List<Component> lines = new ArrayList<>();
-					lines.add(Component.literal(Lang.t("Chunk ", "Chunk ") + wx + ", " + wz + "  (" + (wx * 16) + ", " + (wz * 16) + ")").withColor(C_TEXT));
-					lines.add(Component.literal(landStatus(type) + (label.isEmpty() ? "" : ": " + label)).withColor(landColor(type) | 0xFF404040));
+					lines.add(Component.literal(Lang.t("Chunk ", "Chunk ") + wx + ", " + wz + "  (" + (wx * 16) + ", " + (wz * 16) + ")").withColor(tip(C_TEXT)));
+					lines.add(Component.literal(landStatus(type) + (label.isEmpty() ? "" : ": " + label)).withColor(tip(landColor(type) | 0xFF404040)));
 					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
 				}
 			}
@@ -2191,7 +2260,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int sz = landSelected[1];
 		int type = land.cell(sx - land.centerX(), sz - land.centerZ());
 		String label = land.label(sx - land.centerX(), sz - land.centerZ());
-		g.text(font, Lang.t("Terreno ", "Plot ") + sx + ", " + sz, rx, y0 + 6, C_GOLD, false);
+		g.text(font, Lang.t("Terreno ", "Plot ") + sx + ", " + sz, rx, y0 + 6, C_ACCENT, false);
 		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Blocos X ", "Blocks X ") + (sx * 16) + "…" + (sx * 16 + 15) + "  Z " + (sz * 16) + "…" + (sz * 16 + 15)
 				+ " • " + dimensionName(land.dimension()), rw, rx, y0 + 18, C_MUTED, false);
 		g.fill(rx, y0 + 31, rx + 8, y0 + 39, landColor(type));
@@ -2279,10 +2348,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				() -> landRequest(LandPayloads.Action.TOGGLE_BORDERS, 0, 0, ""));
 		if (mx >= borderX && mx < borderX + borderW && my >= y1 - 13 && my < y1 - 2) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Borda dos terrenos", "Plot borders")).withColor(C_GOLD),
-					Component.literal(Lang.t("Uma cerca de partículas marca a divisa,", "A particle fence marks the edge,")).withColor(C_MUTED),
-					Component.literal(Lang.t("até 14 blocos de você. Desligada por padrão.", "within 14 blocks of you. Off by default.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Verde: seu • azul: amigo • vermelho: outro.", "Green: yours • blue: friend • red: other.")).withColor(C_MUTED)), mx, my));
+					Component.literal(Lang.t("Borda dos terrenos", "Plot borders")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Uma cerca de partículas marca a divisa,", "A particle fence marks the edge,")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("até 14 blocos de você. Desligada por padrão.", "within 14 blocks of you. Off by default.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Verde: seu • azul: amigo • vermelho: outro.", "Green: yours • blue: friend • red: other.")).withColor(tip(C_MUTED))), mx, my));
 		}
 	}
 
@@ -2292,7 +2361,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int x0 = left + 8;
 		// Lista dos terrenos.
 		g.fill(x0, y0, x0 + LAND_LIST_W, y1, C_PANEL);
-		g.text(font, Lang.t("Meus terrenos ", "My plots ") + land.plots().size() + "/" + settings.maxPlots(), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Meus terrenos ", "My plots ") + land.plots().size() + "/" + settings.maxPlots(), x0 + 6, y0 + 5, C_ACCENT, false);
 		int rowH = 14;
 		int listY = y0 + 18;
 		int visible = (y1 - listY - 2) / rowH;
@@ -2316,10 +2385,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 					() -> landRequest(LandPayloads.Action.SELL, plot.x(), plot.z(), plot.dimension()));
 			if (mx >= x0 + 4 && mx < x0 + LAND_LIST_W - 8 - bw && my >= ry && my < ry + rowH - 1) {
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.t("Chunk ", "Chunk ") + plot.x() + ", " + plot.z()).withColor(C_TEXT),
+						Component.literal(Lang.t("Chunk ", "Chunk ") + plot.x() + ", " + plot.z()).withColor(tip(C_TEXT)),
 						Component.literal(Lang.t("Blocos X ", "Blocks X ") + (plot.x() * 16) + "…" + (plot.x() * 16 + 15) + "  Z " + (plot.z() * 16) + "…"
-								+ (plot.z() * 16 + 15)).withColor(C_MUTED),
-						Component.literal(Lang.t("Pago: ", "Paid: ") + Economy.format(plot.paid())).withColor(C_GOLD)), mx, my));
+								+ (plot.z() * 16 + 15)).withColor(tip(C_MUTED)),
+						Component.literal(Lang.t("Pago: ", "Paid: ") + Economy.format(plot.paid())).withColor(tip(C_GOLD))), mx, my));
 			}
 		}
 		if (maxScroll > 0) {
@@ -2335,7 +2404,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int rx = x0 + LAND_LIST_W + 6;
 		int rw = W - 16 - LAND_LIST_W - 6;
 		g.fill(rx, y0, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.t("IPTU", "Land tax"), rx + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("IPTU", "Land tax"), rx + 6, y0 + 5, C_ACCENT, false);
 		long perDay = settings.dailyTax() * land.plots().size();
 		labelValue(g, rx + 6, y0 + 18, rw - 12, Lang.t("Por dia", "Per day"), Economy.format(perDay), C_TEXT);
 		labelValue(g, rx + 6, y0 + 29, rw - 12, Lang.t("Próxima cobrança", "Next bill"), land.plots().isEmpty() ? "—" : hoursText(land.hoursToTax()), C_MUTED);
@@ -2352,17 +2421,17 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 		if (mx >= rx && mx < rx + rw && my >= y0 && my < y0 + 40) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("IPTU", "Land tax")).withColor(C_GOLD),
+					Component.literal(Lang.t("IPTU", "Land tax")).withColor(tip(C_GOLD)),
 					Component.literal(Lang.t(Economy.format(settings.dailyTax()) + " por terreno a cada 24 h com você online.",
-							Economy.format(settings.dailyTax()) + " per plot every 24 h while you're online.")).withColor(C_MUTED),
+							Economy.format(settings.dailyTax()) + " per plot every 24 h while you're online.")).withColor(tip(C_MUTED)),
 					Component.literal(Lang.t("Sem dinheiro, vira dívida. Depois de " + settings.graceDays() + " cobranças",
-							"Unpaid tax becomes debt. After " + settings.graceDays() + " missed bills")).withColor(C_MUTED),
-					Component.literal(Lang.t("sem pagar, o terreno mais novo é perdido.", "the newest plot is lost.")).withColor(C_RED)), mx, my));
+							"Unpaid tax becomes debt. After " + settings.graceDays() + " missed bills")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("sem pagar, o terreno mais novo é perdido.", "the newest plot is lost.")).withColor(tip(C_RED))), mx, my));
 		}
 
 		// Amigos.
 		g.fill(rx + 4, y0 + 68, rx + rw - 4, y0 + 69, C_BORDER);
-		g.text(font, Lang.t("Amigos ", "Friends ") + land.friends().size(), rx + 6, y0 + 74, C_GOLD, false);
+		g.text(font, Lang.t("Amigos ", "Friends ") + land.friends().size(), rx + 6, y0 + 74, C_ACCENT, false);
 		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Podem construir em todos os seus terrenos.", "Can build on all your plots."),
 				rw - 12, rx + 6, y0 + 85, C_MUTED, false);
 		boolean canAdd = !pending && !friendBox.getValue().isBlank();
@@ -2424,7 +2493,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		var types = com.cmsj.land.LandUpgrades.Type.values();
 		int x0 = left + 8;
 		g.fill(x0, y0, x0 + ESTATE_LIST_W, y1, C_PANEL);
-		g.text(font, Lang.t("Propriedades ", "Estates ") + estates.size(), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Propriedades ", "Estates ") + estates.size(), x0 + 6, y0 + 5, C_ACCENT, false);
 		LandPayloads.EstateRow selected = estate();
 		int rowH = 24;
 		int listY = y0 + 18;
@@ -2513,8 +2582,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 						() -> landRequest(LandPayloads.Action.TRAVEL_SET, selected.x(), selected.z(), selected.dimension()));
 				if (mx >= bx && mx < bx + bw && my >= ly && my < ly + 12) {
 					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-							Component.literal(Lang.t("O ponto fica onde você está.", "The point goes where you stand.")).withColor(C_TEXT),
-							Component.literal(Lang.t("Precisa estar dentro desta propriedade.", "You must be inside this estate.")).withColor(C_MUTED)), mx, my));
+							Component.literal(Lang.t("O ponto fica onde você está.", "The point goes where you stand.")).withColor(tip(C_TEXT)),
+							Component.literal(Lang.t("Precisa estar dentro desta propriedade.", "You must be inside this estate.")).withColor(tip(C_MUTED))), mx, my));
 				}
 			}
 		}
@@ -2527,7 +2596,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int x0 = left + 8;
 		int fullW = W - 16;
 		g.fill(x0, y0, x0 + fullW, y1, C_PANEL);
-		g.text(font, Lang.t("Pontos de viagem", "Travel points"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Pontos de viagem", "Travel points"), x0 + 6, y0 + 5, C_ACCENT, false);
 		if (travels.isEmpty()) {
 			g.text(font, Lang.t("Nenhum destino ainda. Compre o Ponto de viagem na aba Melhorias,", "No destinations yet. Buy the Travel point in the Upgrades tab,"),
 					x0 + 6, y0 + 22, C_MUTED, false);
@@ -2593,7 +2662,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int x0 = left + 8;
 		int lw = 222;
 		g.fill(x0, y0, x0 + lw, y1, C_PANEL);
-		g.text(font, Lang.t("Banco Central", "Central Bank"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Banco Central", "Central Bank"), x0 + 6, y0 + 5, C_ACCENT, false);
 		if (!settings.enabled()) {
 			g.text(font, Lang.t("Impostos desligados neste mundo.", "Taxes are off in this world."), x0 + 6, y0 + 20, C_MUTED, false);
 			return;
@@ -2617,11 +2686,11 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				tax.pressure() > 0.66 ? C_RED : tax.pressure() > 0.33 ? C_GOLD : C_GREEN);
 		if (mx >= x0 && mx < x0 + lw && my >= y0 + 51 && my < y0 + 61) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Pressão dos impostos", "Tax pressure")).withColor(C_GOLD),
-					Component.literal(Lang.t("Todo dia o Banco Central mede quanto o dinheiro", "Every day the Central Bank measures how much")).withColor(C_MUTED),
-					Component.literal(Lang.t("por jogador cresceu. Acima da meta, sobe um", "money per player grew. Above target it goes up")).withColor(C_MUTED),
-					Component.literal(Lang.t("degrau; abaixo da metade da meta, desce.", "a step; below half the target, it goes down.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Todas as alíquotas seguem a pressão.", "Every tax rate follows the pressure.")).withColor(C_MUTED)), mx, my));
+					Component.literal(Lang.t("Pressão dos impostos", "Tax pressure")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Todo dia o Banco Central mede quanto o dinheiro", "Every day the Central Bank measures how much")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("por jogador cresceu. Acima da meta, sobe um", "money per player grew. Above target it goes up")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("degrau; abaixo da metade da meta, desce.", "a step; below half the target, it goes down.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Todas as alíquotas seguem a pressão.", "Every tax rate follows the pressure.")).withColor(tip(C_MUTED))), mx, my));
 		}
 
 		// Gráfico: crescimento de cada dia (barras) e a meta (linha).
@@ -2642,7 +2711,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			g.fill(x, targetY, x + 2, targetY + 1, C_GOLD);
 		}
 		if (history.isEmpty()) {
-			g.centeredText(font, Lang.t("Primeira medição amanhã", "First reading tomorrow"), cx + cw / 2, mid - 12, C_DISABLED);
+			Theme.centered(g, font, Lang.t("Primeira medição amanhã", "First reading tomorrow"), cx + cw / 2, mid - 12, C_DISABLED);
 		}
 		int slots = 14;
 		int bw = cw / slots;
@@ -2659,8 +2728,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			if (mx >= bx && mx < bx + bw - 1 && my >= cy && my < cy + ch) {
 				int daysAgo = history.size() - i;
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-						Component.literal(Lang.t("Há " + daysAgo + " dia(s)", daysAgo + " day(s) ago")).withColor(C_MUTED),
-						Component.literal(Lang.t("Dinheiro por jogador: ", "Money per player: ") + signedPct(v)).withColor(color)), mx, my));
+						Component.literal(Lang.t("Há " + daysAgo + " dia(s)", daysAgo + " day(s) ago")).withColor(tip(C_MUTED)),
+						Component.literal(Lang.t("Dinheiro por jogador: ", "Money per player: ") + signedPct(v)).withColor(tip(color))), mx, my));
 			}
 		}
 
@@ -2673,10 +2742,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				settings.indexation().enabled() ? index : Lang.t("desligada", "off"), tax.priceIndex() > 1.001 ? C_GOLD : C_MUTED);
 		if (mx >= x0 && mx < x0 + lw && my >= iy + 21 && my < iy + 31) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Correção monetária", "Price indexation")).withColor(C_GOLD),
-					Component.literal(Lang.t("Terrenos, licenças e abrir empresa custam", "Plots, licenses and opening a company cost")).withColor(C_MUTED),
-					Component.literal(Lang.t("esse múltiplo do preço base. Acompanha o", "this multiple of the base price. It follows")).withColor(C_MUTED),
-					Component.literal(Lang.t("dinheiro por jogador, devagar.", "money per player, slowly.")).withColor(C_MUTED)), mx, my));
+					Component.literal(Lang.t("Correção monetária", "Price indexation")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Terrenos, licenças e abrir empresa custam", "Plots, licenses and opening a company cost")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("esse múltiplo do preço base. Acompanha o", "this multiple of the base price. It follows")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("dinheiro por jogador, devagar.", "money per player, slowly.")).withColor(tip(C_MUTED))), mx, my));
 		}
 		labelValue(g, x0 + 6, iy + 33, lw - 12, Lang.t("Arrecadado hoje / ontem", "Collected today / yesterday"),
 				Economy.format(tax.collectedToday()) + " / " + Economy.format(tax.collectedYesterday()), C_MUTED);
@@ -2685,7 +2754,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int rx = x0 + lw + 6;
 		int rw = W - 16 - lw - 6;
 		g.fill(rx, y0, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.t("Alíquotas de hoje", "Today's rates"), rx + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Alíquotas de hoje", "Today's rates"), rx + 6, y0 + 5, C_ACCENT, false);
 		var income = settings.income();
 		labelValue(g, rx + 6, y0 + 18, rw - 12, Lang.t("Vendas ao mercado", "Market sales"), rate2(com.cmsj.tax.TaxState.salesTax), C_TEXT);
 		labelValue(g, rx + 6, y0 + 29, rw - 12, Lang.t("IR até ", "Income to ") + Economy.format(income.bracket2()),
@@ -2698,20 +2767,20 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				String.format(java.util.Locale.ROOT, "×%.2f", com.cmsj.tax.TaxState.rateFactor), C_TEXT);
 		if (mx >= rx && mx < rx + rw && my >= y0 + 16 && my < y0 + 84) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Como funciona", "How it works")).withColor(C_GOLD),
-					Component.literal(Lang.t("Vendas: descontado ao vender ao mercado.", "Sales: taken when selling to the market.")).withColor(C_MUTED),
-					Component.literal(Lang.t("IR: lojas, contratos e dividendos do dia.", "Income: the day's shops, contracts and dividends.")).withColor(C_MUTED),
+					Component.literal(Lang.t("Como funciona", "How it works")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Vendas: descontado ao vender ao mercado.", "Sales: taken when selling to the market.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("IR: lojas, contratos e dividendos do dia.", "Income: the day's shops, contracts and dividends.")).withColor(tip(C_MUTED)),
 					Component.literal(Lang.t("Isento até " + Economy.format(income.exempt()) + " por dia; a faixa de cima paga o dobro.",
-							"Exempt up to " + Economy.format(income.exempt()) + " a day; the top bracket pays double.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Empresas: sobre o que clientes NPC pagam.", "Companies: on what NPC customers pay.")).withColor(C_MUTED),
+							"Exempt up to " + Economy.format(income.exempt()) + " a day; the top bracket pays double.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Empresas: sobre o que clientes NPC pagam.", "Companies: on what NPC customers pay.")).withColor(tip(C_MUTED)),
 					Component.literal(Lang.t("Fortuna: saldo da conta acima de " + Economy.format(settings.wealth().threshold()) + ".",
-							"Wealth: account balance above " + Economy.format(settings.wealth().threshold()) + ".")).withColor(C_MUTED),
-					Component.literal(Lang.t("O imposto sai da economia: segura a inflação.", "Taxes leave the economy: that holds inflation.")).withColor(C_GREEN)),
+							"Wealth: account balance above " + Economy.format(settings.wealth().threshold()) + ".")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("O imposto sai da economia: segura a inflação.", "Taxes leave the economy: that holds inflation.")).withColor(tip(C_GREEN))),
 					mx, my));
 		}
 
 		g.fill(rx + 4, y0 + 88, rx + rw - 4, y0 + 89, C_BORDER);
-		g.text(font, Lang.t("Você hoje", "You today"), rx + 6, y0 + 93, C_GOLD, false);
+		g.text(font, Lang.t("Você hoje", "You today"), rx + 6, y0 + 93, C_ACCENT, false);
 		long mine = tax.myIncomeToday();
 		String bracket = mine <= income.exempt() ? Lang.t("isento", "exempt")
 				: mine <= income.bracket2() ? Lang.t("1ª faixa", "1st bracket") : Lang.t("2ª faixa", "2nd bracket");
@@ -2759,12 +2828,183 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	private int firmSubChoice = -1;
 	private int firmTab = FIRM_TAB_SHOPS;
 	private int firmScroll;
+	private int shopScroll;
 	/** Até quando o botão de fechar/sair espera a confirmação (segundo clique). */
 	private long firmConfirmUntil;
 
 	private void firmRequest(FirmPayloads.Action action, long amount, int value, int x, int z, String text) {
 		pending = true;
 		ClientPlayNetworking.send(new FirmPayloads.Request(action, amount, value, x, z, text));
+	}
+
+	/** Formulário de contrato: para quem (null = fechado) e os termos escolhidos. */
+	private String offerName;
+	private int offerRole;
+	private int offerDays;
+	private int offerCommission;
+	private EditBox offerSalaryBox;
+	private EditBox offerPenaltyBox;
+	/** Proposta de contrato novo deixada para depois (os termos dela). */
+	private String renewalLater = "";
+	/** Registro de itens no lugar do relatório. */
+	private boolean firmLog;
+	/** Membro com contrato que espera o segundo clique para ser demitido. */
+	private String kickConfirm = "";
+	private long kickConfirmUntil;
+
+	private static final int[] OFFER_DAYS = {0, 7, 14, 30};
+	private static final int[] OFFER_COMMISSIONS = {0, 5, 10, 20};
+
+	private void openOffer(String name, int role, com.cmsj.firm.FirmData.Contract c) {
+		offerName = name;
+		offerRole = role == com.cmsj.firm.FirmData.MANAGER ? role : com.cmsj.firm.FirmData.EMPLOYEE;
+		offerDays = 0;
+		for (int d : OFFER_DAYS) {
+			if (c.daysLeft() > 0 && offerDays < c.daysLeft()) {
+				offerDays = d; // o prazo do contrato atual, arredondado para cima
+			}
+		}
+		offerCommission = c.commission();
+		offerSalaryBox.setValue(c.salary() < 0 ? "" : moneyField(c.salary()));
+		offerPenaltyBox.setValue(c.penalty() <= 0 ? "" : moneyField(c.penalty()));
+	}
+
+	private static String moneyField(long cents) {
+		return cents / 100 + (cents % 100 == 0 ? "" : String.format(",%02d", cents % 100));
+	}
+
+	/** Termos do contrato em linhas curtas. */
+	private static List<String> contractLines(com.cmsj.firm.FirmData.Contract c, long salary) {
+		List<String> out = new ArrayList<>();
+		out.add(Lang.t("Salário: ", "Salary: ") + Economy.format(salary) + Lang.t("/dia", "/day") + (c.salary() < 0 ? Lang.t(" (do cargo)", " (by role)") : ""));
+		out.add(Lang.t("Prazo: ", "Term: ") + (c.daysLeft() == 0 ? Lang.t("sem prazo", "open-ended") : c.daysLeft() + Lang.t(" dias", " days")));
+		out.add(Lang.t("Comissão: ", "Commission: ") + (c.commission() == 0 ? Lang.t("nenhuma", "none") : c.commission() + Lang.t("% do que repuser", "% of what you stock")));
+		out.add(Lang.t("Multa: ", "Penalty: ") + (c.hasPenalty() ? Economy.format(c.penalty()) : Lang.t("nenhuma", "none")));
+		return out;
+	}
+
+	private boolean showRenewal(FirmPayloads.FirmView firm) {
+		return firm.firmId() >= 0 && !firm.receivedInvites().isEmpty()
+				&& !renewalLater.equals(firm.receivedInvites().getFirst().contract().terms());
+	}
+
+	/** Opções em fila; a escolhida fica acesa. */
+	private void offerChoices(GuiGraphicsExtractor g, int mx, int my, int x, int y, int w, String[] labels, int chosen,
+			java.util.function.IntConsumer pick) {
+		int cw = (w - 2 * (labels.length - 1)) / labels.length;
+		for (int i = 0; i < labels.length; i++) {
+			int index = i;
+			miniButton(g, mx, my, x + i * (cw + 2), y, cw, labels[i], true, i == chosen ? C_GREEN : C_BORDER, () -> pick.accept(index));
+		}
+	}
+
+	private static int indexOf(int[] values, int value) {
+		for (int i = 0; i < values.length; i++) {
+			if (values[i] == value) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** CEO/COO: monta a proposta de contrato (no lugar da lista). */
+	private void drawOffer(GuiGraphicsExtractor g, int mx, int my, int x0, int py, int y1, FirmPayloads.FirmView firm) {
+		var finance = firm.finance();
+		g.fill(x0, py, x0 + FIRM_LIST_W, y1, C_PANEL);
+		int px = x0 + 6;
+		int vx = x0 + 62;
+		int vw = FIRM_LIST_W - 68;
+		com.cmsj.client.ScrollText.draw(g, font, Lang.t("Contrato para ", "Contract for ") + offerName, FIRM_LIST_W - 12, px, py + 5, C_GOLD, false);
+		g.text(font, Lang.t("Cargo", "Role"), px, py + 22, C_MUTED, false);
+		offerChoices(g, mx, my, vx, py + 20, vw, new String[] {firmRole(com.cmsj.firm.FirmData.EMPLOYEE), firmRole(com.cmsj.firm.FirmData.MANAGER)},
+				offerRole == com.cmsj.firm.FirmData.MANAGER ? 1 : 0,
+				i -> offerRole = i == 1 ? com.cmsj.firm.FirmData.MANAGER : com.cmsj.firm.FirmData.EMPLOYEE);
+		g.text(font, Lang.t("Salário/dia", "Pay/day"), px, py + 40, C_MUTED, false);
+		long role = offerRole == com.cmsj.firm.FirmData.MANAGER ? finance.salaryManager() : finance.salaryEmployee();
+		if (offerSalaryBox.getValue().isBlank()) {
+			com.cmsj.client.ScrollText.draw(g, font, Lang.t("cargo: ", "role: ") + Economy.format(role), vw - 86, vx + 86, py + 40, C_DISABLED, false);
+		}
+		g.text(font, Lang.t("Prazo", "Term"), px, py + 58, C_MUTED, false);
+		offerChoices(g, mx, my, vx, py + 56, vw, new String[] {Lang.t("Livre", "Open"), "7 d", "14 d", "30 d"}, indexOf(OFFER_DAYS, offerDays),
+				i -> offerDays = OFFER_DAYS[i]);
+		g.text(font, Lang.t("Comissão", "Commis."), px, py + 76, C_MUTED, false);
+		offerChoices(g, mx, my, vx, py + 74, vw, new String[] {"0%", "5%", "10%", "20%"}, indexOf(OFFER_COMMISSIONS, offerCommission),
+				i -> offerCommission = OFFER_COMMISSIONS[i]);
+		g.text(font, Lang.t("Multa", "Penalty"), px, py + 94, C_MUTED, false);
+		if (offerDays == 0) {
+			g.text(font, Lang.t("só com prazo", "needs a term"), vx, py + 94, C_DISABLED, false);
+		}
+		String[] help = {
+				Lang.t("Comissão: % das vendas do que a pessoa", "Commission: % of sales of what they"),
+				Lang.t("repuser nas lojas. Multa: paga por quem", "stock in shops. Penalty: paid by whoever"),
+				Lang.t("encerrar antes do prazo (você ou ela).", "ends it early (you or them).")};
+		for (int i = 0; i < help.length; i++) {
+			g.text(font, help[i], px, py + 111 + i * 10, C_DISABLED, false);
+		}
+		int half = (FIRM_LIST_W - 15) / 2;
+		miniButton(g, mx, my, px, y1 - 15, half, Lang.t("Cancelar", "Cancel"), true, C_RED, () -> offerName = null);
+		miniButton(g, mx, my, px + half + 3, y1 - 15, half, Lang.t("Enviar proposta", "Send offer"), !pending, C_GREEN, () -> {
+			long salary = offerSalaryBox.getValue().isBlank() ? -1 : parseMoney(offerSalaryBox.getValue());
+			var c = new com.cmsj.firm.FirmData.Contract(offerRole, salary, offerDays, offerCommission,
+					offerDays == 0 ? 0 : parseMoney(offerPenaltyBox.getValue()));
+			firmRequest(FirmPayloads.Action.PROPOSE, 0, 0, 0, 0, offerName + "|" + c.terms());
+			offerName = null;
+			friendBox.setValue("");
+		});
+	}
+
+	/** Membro: contrato novo proposto pela empresa. */
+	private void drawRenewal(GuiGraphicsExtractor g, int mx, int my, int x0, int py, int y1, FirmPayloads.FirmView firm) {
+		g.fill(x0, py, x0 + FIRM_LIST_W, y1, C_PANEL);
+		var offer = firm.receivedInvites().getFirst();
+		g.text(font, Lang.t("Proposta de contrato novo", "New contract offer"), x0 + 6, py + 5, C_ACCENT, false);
+		g.text(font, Lang.t("Cargo: ", "Role: ") + firmRole(offer.contract().role()), x0 + 6, py + 20, firmRoleColor(offer.contract().role()), false);
+		int y = py + 32;
+		for (String line : contractLines(offer.contract(), offer.salary())) {
+			g.text(font, line, x0 + 6, y, C_TEXT, false);
+			y += 12;
+		}
+		g.text(font, Lang.t("Substitui o seu contrato atual.", "Replaces your current contract."), x0 + 6, y + 4, C_DISABLED, false);
+		int third = (FIRM_LIST_W - 18) / 3;
+		String terms = offer.contract().terms();
+		miniButton(g, mx, my, x0 + 6, y + 20, third, Lang.t("Aceitar", "Accept"), !pending, C_GREEN,
+				() -> firmRequest(FirmPayloads.Action.ACCEPT, 0, firm.firmId(), 0, 0, terms));
+		miniButton(g, mx, my, x0 + 9 + third, y + 20, third, Lang.t("Recusar", "Decline"), !pending, C_RED,
+				() -> firmRequest(FirmPayloads.Action.DECLINE, 0, firm.firmId(), 0, 0, ""));
+		miniButton(g, mx, my, x0 + 12 + 2 * third, y + 20, third, Lang.t("Depois", "Later"), true, C_BORDER, () -> renewalLater = terms);
+	}
+
+	/** Registro de quem colocou e tirou itens das lojas da empresa. */
+	private void drawFirmLog(GuiGraphicsExtractor g, int mx, int my, int px, int y, int w, int y1, FirmPayloads.FirmView firm,
+			List<Runnable> tooltips) {
+		int rowH = 21;
+		int listY = y + 15;
+		int visible = Math.max(1, (y1 - 2 - listY) / rowH);
+		int max = Math.max(0, firm.log().size() - visible);
+		firmScroll = Math.clamp(firmScroll, 0, max);
+		if (firm.log().isEmpty()) {
+			g.text(font, Lang.t("Ninguém mexeu nas lojas ainda.", "Nobody touched the shops yet."), px, listY + 4, C_DISABLED, false);
+		}
+		for (int i = 0; i < visible && firmScroll + i < firm.log().size(); i++) {
+			FirmPayloads.LogRow row = firm.log().get(firmScroll + i);
+			int ry = listY + i * rowH;
+			g.fill(px - 2, ry, px + w + 2, ry + rowH - 1, C_PANEL_2);
+			ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(row.item())));
+			g.item(stack, px, ry + 2);
+			String when = row.hoursAgo() == 0 ? Lang.t("agora", "now") : Lang.t("há ", "") + row.hoursAgo() + Lang.t(" h", " h ago");
+			String amount = (row.amount() > 0 ? "+" : "") + row.amount();
+			g.text(font, amount, px + 20, ry + 2, row.amount() > 0 ? C_GREEN : C_RED, false);
+			com.cmsj.client.ScrollText.draw(g, font, stack.getHoverName().getString(), w - 30 - font.width(amount) - font.width(when),
+					px + 24 + font.width(amount), ry + 2, C_TEXT, false);
+			g.text(font, when, px + w - font.width(when), ry + 2, C_DISABLED, false);
+			com.cmsj.client.ScrollText.draw(g, font, row.name() + " • " + row.where(), w - 20, px + 20, ry + 11, C_MUTED, false);
+		}
+		if (max > 0) {
+			int trackH = visible * rowH - 1;
+			int thumbH = Math.max(10, trackH * visible / firm.log().size());
+			int thumbY = listY + (trackH - thumbH) * firmScroll / max;
+			g.fill(px + w + 3, thumbY, px + w + 5, thumbY + thumbH, C_BORDER);
+		}
 	}
 
 	private static String firmRole(int role) {
@@ -2850,7 +3090,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int x0 = left + 8;
 		int lw = 262;
 		g.fill(x0, y0, x0 + lw, y1, C_PANEL);
-		g.text(font, Lang.t("Abrir uma empresa", "Open a company"), x0 + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Abrir uma empresa", "Open a company"), x0 + 6, y0 + 5, C_ACCENT, false);
 		g.text(font, Lang.t("Nome", "Name"), x0 + 6, y0 + 22, C_MUTED, false);
 		int tabX = x0 + 6;
 		tabX += subTab(g, mx, my, tabX, y0 + 37, "★ " + Lang.t("Área ", "Main ") + "+" + rate(settings.specialtyBonus()), !firmPickSub,
@@ -2903,18 +3143,23 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int rx = x0 + lw + 6;
 		int rw = W - 16 - lw - 6;
 		g.fill(rx, y0, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.t("Convites ", "Invites ") + firm.receivedInvites().size(), rx + 6, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.t("Convites ", "Invites ") + firm.receivedInvites().size(), rx + 6, y0 + 5, C_ACCENT, false);
 		int iy = y0 + 18;
-		for (int i = 0; i < firm.receivedInvites().size() && i < 4; i++) {
+		for (int i = 0; i < firm.receivedInvites().size() && iy + 80 < y1; i++) {
 			FirmPayloads.InviteRow invite = firm.receivedInvites().get(i);
 			int firmId = Integer.parseInt(invite.id());
-			g.fill(rx + 4, iy, rx + rw - 4, iy + 26, C_PANEL_2);
+			g.fill(rx + 4, iy, rx + rw - 4, iy + 77, C_PANEL_2);
 			com.cmsj.client.ScrollText.draw(g, font, invite.name(), rw - 16, rx + 8, iy + 3, C_TEXT, false);
-			miniButton(g, mx, my, rx + 8, iy + 13, 56, Lang.t("Aceitar", "Accept"), !pending, C_GREEN,
-					() -> firmRequest(FirmPayloads.Action.ACCEPT, 0, firmId, 0, 0, ""));
-			miniButton(g, mx, my, rx + 68, iy + 13, 56, Lang.t("Recusar", "Decline"), !pending, C_RED,
+			List<String> terms = new ArrayList<>(contractLines(invite.contract(), invite.salary()));
+			terms.addFirst(Lang.t("Cargo: ", "Role: ") + firmRole(invite.contract().role()));
+			for (int t = 0; t < terms.size(); t++) {
+				com.cmsj.client.ScrollText.draw(g, font, terms.get(t), rw - 16, rx + 8, iy + 13 + t * 10, C_MUTED, false);
+			}
+			miniButton(g, mx, my, rx + 8, iy + 64, 56, Lang.t("Aceitar", "Accept"), !pending, C_GREEN,
+					() -> firmRequest(FirmPayloads.Action.ACCEPT, 0, firmId, 0, 0, invite.contract().terms()));
+			miniButton(g, mx, my, rx + 68, iy + 64, 56, Lang.t("Recusar", "Decline"), !pending, C_RED,
 					() -> firmRequest(FirmPayloads.Action.DECLINE, 0, firmId, 0, 0, ""));
-			iy += 29;
+			iy += 80;
 		}
 		if (firm.receivedInvites().isEmpty()) {
 			g.text(font, Lang.t("Nenhum convite.", "No invites."), rx + 6, iy, C_DISABLED, false);
@@ -2984,18 +3229,18 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		g.text(font, spec, sx + 18, y0 + 4, C_GREEN, false);
 		if (mx >= sx && mx < subX - 4 && my >= y0 && my < y0 + 16) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal("★ " + Lang.t("Área principal: ", "Main area: ") + specialty.label()).withColor(C_GOLD),
-					Component.literal(firmBonusText()).withColor(C_MUTED)), mx, my));
+					Component.literal("★ " + Lang.t("Área principal: ", "Main area: ") + specialty.label()).withColor(tip(C_GOLD)),
+					Component.literal(firmBonusText()).withColor(tip(C_MUTED))), mx, my));
 		} else if (subHover) {
 			long price = hasSub ? settings.subChangeCost() : 0;
 			List<Component> lines = new ArrayList<>();
-			lines.add(Component.literal("☆ " + Lang.t("Sub-área", "Sub-area") + (hasSub ? ": " + sub.label() : "")).withColor(C_BLUE));
+			lines.add(Component.literal("☆ " + Lang.t("Sub-área", "Sub-area") + (hasSub ? ": " + sub.label() : "")).withColor(tip(C_BLUE)));
 			lines.add(Component.literal(Lang.t("Lojas vendem +" + rate(settings.subSpecialtyBonus()) + " nesses produtos.",
-					"Shops earn +" + rate(settings.subSpecialtyBonus()) + " on these products.")).withColor(C_MUTED));
+					"Shops earn +" + rate(settings.subSpecialtyBonus()) + " on these products.")).withColor(tip(C_MUTED)));
 			if (owner) {
 				lines.add(Component.literal(price > 0
 						? Lang.t("Clique para trocar: " + Economy.format(price) + " do caixa.", "Click to change: " + Economy.format(price) + " from the cash.")
-						: Lang.t("Clique para escolher (grátis).", "Click to pick (free).")).withColor(C_GOLD));
+						: Lang.t("Clique para escolher (grátis).", "Click to pick (free).")).withColor(tip(C_GOLD)));
 			}
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
 		}
@@ -3003,6 +3248,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int py = y0 + 20;
 		if (owner && firmSubPicker) {
 			drawFirmSubPicker(g, mx, my, x0, py, y1, firm);
+		} else if (owner && offerName != null) {
+			drawOffer(g, mx, my, x0, py, y1, firm);
+		} else if (showRenewal(firm)) {
+			drawRenewal(g, mx, my, x0, py, y1, firm);
 		} else {
 			drawFirmLists(g, mx, my, x0, py, y1, firm, owner, boss, tooltips);
 		}
@@ -3011,7 +3260,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		int rx = x0 + FIRM_LIST_W + 6;
 		int rw = W - 16 - FIRM_LIST_W - 6;
 		g.fill(rx, py, rx + rw, y1, C_PANEL);
-		g.text(font, Lang.t("Caixa", "Cash"), rx + 6, py + 5, C_GOLD, false);
+		g.text(font, Lang.t("Caixa", "Cash"), rx + 6, py + 5, C_ACCENT, false);
 		labelValue(g, rx + 6, py + 17, rw - 12, Lang.t("Saldo", "Balance"), Economy.format(firm.cash()), C_GREEN);
 		labelValue(g, rx + 6, py + 28, rw - 12, Lang.t("Vendas (24 h)", "Sales (24 h)"), Economy.format(firm.revenueToday()), C_TEXT);
 		labelValue(g, rx + 6, py + 39, rw - 12, Lang.t("Vendas (total)", "Sales (total)"), Economy.format(firm.revenueTotal()), C_MUTED);
@@ -3024,14 +3273,14 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				() -> firmRequest(FirmPayloads.Action.WITHDRAW, parseMoney(amountBox.getValue()), 0, 0, 0, ""));
 		if (mx >= wx && mx < wx + bw && my >= py + 53 && my < py + 64) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Sacar para a sua conta", "Withdraw to your account")).withColor(C_GOLD),
+					Component.literal(Lang.t("Sacar para a sua conta", "Withdraw to your account")).withColor(tip(C_GOLD)),
 					Component.literal(Lang.t("Só o dono. Taxa de " + rate(settings.withdrawFee()) + ".",
-							"Owner only. " + rate(settings.withdrawFee()) + " fee.")).withColor(C_MUTED)), mx, my));
+							"Owner only. " + rate(settings.withdrawFee()) + " fee.")).withColor(tip(C_MUTED))), mx, my));
 		}
 
 		// IPTU da empresa.
 		g.fill(rx + 4, py + 70, rx + rw - 4, py + 71, C_BORDER);
-		g.text(font, Lang.t("IPTU da empresa", "Company land tax"), rx + 6, py + 75, C_GOLD, false);
+		g.text(font, Lang.t("IPTU da empresa", "Company land tax"), rx + 6, py + 75, C_ACCENT, false);
 		labelValue(g, rx + 6, py + 87, rw - 12, Lang.t("Por dia", "Per day"), Economy.format(landSettings.dailyTax() * firm.firmPlots()), C_TEXT);
 		if (firm.landOwed() > 0) {
 			labelValue(g, rx + 6, py + 98, rw - 12, Lang.t("Atrasado", "Overdue"), Economy.format(firm.landOwed()), C_RED);
@@ -3063,6 +3312,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if (ceo) {
 			com.cmsj.client.ScrollText.draw(g, font, Lang.t("O caixa vai para a sua conta.", "The cash goes to your account."),
 					rw - 12, rx + 6, py + 132, C_DISABLED, false);
+		} else {
+			firm.members().stream().filter(m -> m.me() && m.contract().hasPenalty()).findFirst().ifPresent(m ->
+					com.cmsj.client.ScrollText.draw(g, font, Lang.t("Sair agora: multa de ", "Leaving now: penalty of ") + Economy.format(m.contract().penalty()),
+							rw - 12, rx + 6, py + 132, C_RED, false));
 		}
 	}
 
@@ -3076,7 +3329,19 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		long typed = parseMoney(amountBox.getValue());
 		switch (firmTab) {
 			case FIRM_TAB_REPORT -> {
-				g.text(font, Lang.t("Faturamento hora a hora (24 h)", "Sales hour by hour (24 h)"), px, y + 2, C_GOLD, false);
+				if (boss) {
+					String swap = firmLog ? Lang.t("Vendas", "Sales") : Lang.t("Itens", "Items");
+					miniButton(g, mx, my, px + w - 44, y, 44, swap, true, C_BLUE, () -> {
+						firmLog = !firmLog;
+						firmScroll = 0;
+					});
+				}
+				if (boss && firmLog) {
+					g.text(font, Lang.t("Quem pôs e tirou itens", "Who added and took items"), px, y + 2, C_ACCENT, false);
+					drawFirmLog(g, mx, my, px, y, w, y1, firm, tooltips);
+					return;
+				}
+				g.text(font, Lang.t("Vendas por hora (24 h)", "Sales per hour (24 h)"), px, y + 2, C_ACCENT, false);
 				List<Long> all = f.hourly();
 				List<Long> hours = all.subList(Math.max(0, all.size() - 24), all.size());
 				int ch = 48;
@@ -3103,14 +3368,14 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 						int ago = hours.size() - 1 - i;
 						String when = ago == 0 ? Lang.t("Hora atual (em andamento)", "Current hour (in progress)")
 								: Lang.t("Há " + ago + " h", ago + " h ago");
-						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(Component.literal(when).withColor(C_MUTED),
-								Component.literal(Economy.format(v)).withColor(C_GOLD)), mx, my));
+						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(Component.literal(when).withColor(tip(C_MUTED)),
+								Component.literal(Economy.format(v)).withColor(tip(C_GOLD))), mx, my));
 					}
 				}
 				int ry = cy + ch + 4;
 				labelValue(g, px, ry, w, Lang.t("Vendas (24 h)", "Sales (24 h)"), Economy.format(firm.revenueToday()), C_TEXT);
 				labelValue(g, px, ry + 10, w, Lang.t("Melhor hora", "Best hour"), Economy.format(best), C_GREEN);
-				g.text(font, Lang.t("Ranking das lojas (24 h)", "Shop ranking (24 h)"), px, ry + 24, C_GOLD, false);
+				g.text(font, Lang.t("Ranking das lojas (24 h)", "Shop ranking (24 h)"), px, ry + 24, C_ACCENT, false);
 				List<FirmPayloads.ShopRow> shops = new ArrayList<>();
 				for (FirmPayloads.ShopRow s : firm.shops()) {
 					if (s.linked()) {
@@ -3141,7 +3406,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 						employees++;
 					}
 				}
-				g.text(font, Lang.t("Salários diários", "Daily salaries"), px, y + 2, C_GOLD, false);
+				g.text(font, Lang.t("Salários diários", "Daily salaries"), px, y + 2, C_ACCENT, false);
 				int[] roles = {com.cmsj.firm.FirmData.MANAGER, com.cmsj.firm.FirmData.EMPLOYEE};
 				long[] values = {f.salaryManager(), f.salaryEmployee()};
 				int[] counts = {managers, employees};
@@ -3155,12 +3420,12 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 							() -> firmRequest(FirmPayloads.Action.SET_SALARY, parseMoney(amountBox.getValue()), role, 0, 0, ""));
 					if (owner && mx >= px + w - 46 && mx < px + w && my >= ry + 1 && my < ry + 12) {
 						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-								Component.literal(Lang.t("Usa o valor digitado no campo do Caixa", "Uses the amount typed in the Cash box")).withColor(C_GOLD),
+								Component.literal(Lang.t("Usa o valor digitado no campo do Caixa", "Uses the amount typed in the Cash box")).withColor(tip(C_GOLD)),
 								Component.literal(Lang.t("Campo vazio = sem salário. Máximo " + Economy.format(fs.maxSalary()) + ".",
-										"Empty box = no salary. Max " + Economy.format(fs.maxSalary()) + ".")).withColor(C_MUTED)), mx, my));
+										"Empty box = no salary. Max " + Economy.format(fs.maxSalary()) + ".")).withColor(tip(C_MUTED))), mx, my));
 					}
 				}
-				long total = f.salaryManager() * managers + f.salaryEmployee() * employees;
+				long total = firm.payroll();
 				int ry = y + 52;
 				labelValue(g, px, ry, w, Lang.t("Folha por dia", "Payroll per day"), Economy.format(total), total > firm.cash() ? C_RED : C_TEXT);
 				labelValue(g, px, ry + 10, w, Lang.t("Dias que o caixa cobre", "Days the cash covers"),
@@ -3174,12 +3439,22 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 						Lang.t("Se faltar caixa, a empresa fica devendo", "If the cash runs short the company owes it"),
 						Lang.t("e paga isso primeiro no dia seguinte.", "and pays it first the next day."),
 						Lang.t("O dono não recebe salário: ele saca.", "The owner gets no salary: they withdraw.")};
+				var mine = firm.members().stream().filter(FirmPayloads.MemberRow::me).findFirst().orElse(null);
+				if (mine != null && !owner) {
+					// O meu contrato no lugar da explicação.
+					List<String> lines = new ArrayList<>(contractLines(mine.contract(), mine.salary()));
+					lines.addFirst(Lang.t("Seu contrato", "Your contract"));
+					if (mine.commissionTotal() > 0) {
+						lines.add(Lang.t("Comissões recebidas: ", "Commissions earned: ") + Economy.format(mine.commissionTotal()));
+					}
+					help = lines.toArray(new String[0]);
+				}
 				for (int i = 0; i < help.length; i++) {
-					g.text(font, help[i], px, ry + 36 + i * 10, C_DISABLED, false);
+					g.text(font, help[i], px, mine == null || owner ? ry + 36 + i * 10 : ry + 31 + i * 9, mine == null || owner ? C_DISABLED : i == 0 ? C_GOLD : C_TEXT, false);
 				}
 			}
 			case FIRM_TAB_LOAN -> {
-				g.text(font, Lang.t("Empréstimo empresarial", "Business loan"), px, y + 2, C_GOLD, false);
+				g.text(font, Lang.t("Empréstimo empresarial", "Business loan"), px, y + 2, C_ACCENT, false);
 				long available = Math.max(0, f.loanLimit() - f.loanDebt());
 				labelValue(g, px, y + 15, w, Lang.t("Dívida", "Debt"), Economy.format(f.loanDebt()), f.loanDebt() > 0 ? C_RED : C_MUTED);
 				labelValue(g, px, y + 25, w, Lang.t("Limite livre", "Available"), Economy.format(available), C_GREEN);
@@ -3219,7 +3494,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		var levels = com.cmsj.firm.FirmLevels.LEVELS;
 		int level = Math.clamp(firm.finance().level(), 1, levels.size());
 		var current = levels.get(level - 1);
-		g.text(font, Lang.t("Nível ", "Level ") + level + " • " + current.name(), px, y + 2, C_GOLD, false);
+		g.text(font, Lang.t("Nível ", "Level ") + level + " • " + current.name(), px, y + 2, C_ACCENT, false);
 
 		// Trilha dos 10 níveis (passe o mouse para ver cada um).
 		int dot = Math.min(20, (w - 2) / levels.size());
@@ -3229,18 +3504,18 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			boolean done = i < level;
 			boolean hover = mx >= dx && mx < dx + dot - 2 && my >= dy && my < dy + 10;
 			g.fill(dx, dy, dx + dot - 2, dy + 10, hover ? C_HOVER : done ? shade(C_GOLD, 0.55) : C_PANEL_2);
-			g.centeredText(font, String.valueOf(i + 1), dx + (dot - 2) / 2, dy + 1, done ? C_TEXT : C_DISABLED);
+			Theme.centered(g, font, String.valueOf(i + 1), dx + (dot - 2) / 2, dy + 1, done ? C_TEXT : C_DISABLED);
 			if (hover) {
 				var l = levels.get(i);
 				List<Component> lines = new ArrayList<>();
-				lines.add(Component.literal(Lang.t("Nível ", "Level ") + (i + 1) + ": " + l.name()).withColor(C_GOLD));
+				lines.add(Component.literal(Lang.t("Nível ", "Level ") + (i + 1) + ": " + l.name()).withColor(tip(C_GOLD)));
 				if (i > 0) {
 					lines.add(Component.literal(Lang.t("Meta: ", "Goal: ") + Economy.format(l.revenue()) + Lang.t(" em vendas, ", " in sales, ")
-							+ l.shops() + Lang.t(" lojas, ", " shops, ") + l.members() + Lang.t(" membros, ", " members, ")
-							+ l.plots() + Lang.t(" terrenos", " plots")).withColor(C_MUTED));
+							+ l.shops() + Lang.t(" lojas, ", " shops, ")
+							+ l.plots() + Lang.t(" terrenos", " plots")).withColor(tip(C_MUTED)));
 				}
 				for (String perk : l.perks()) {
-					lines.add(Component.literal("• " + perk).withColor(C_GREEN));
+					lines.add(Component.literal("• " + perk).withColor(tip(C_GREEN)));
 				}
 				tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
 			}
@@ -3255,10 +3530,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			g.text(font, Lang.t("Próximo: ", "Next: ") + next.name(), px, ry, C_TEXT, false);
 			long shops = firm.shops().stream().filter(FirmPayloads.ShopRow::linked).count();
 			String[] labels = {Lang.t("Vendas totais", "Total sales"), Lang.t("Lojas vinculadas", "Linked shops"),
-					Lang.t("Membros", "Members"), Lang.t("Terrenos vinculados", "Linked plots")};
-			long[] have = {firm.revenueTotal(), shops, firm.members().size(), firm.firmPlots()};
-			long[] need = {next.revenue(), next.shops(), next.members(), next.plots()};
-			for (int i = 0; i < 4; i++) {
+					Lang.t("Terrenos vinculados", "Linked plots")};
+			long[] have = {firm.revenueTotal(), shops, firm.firmPlots()};
+			long[] need = {next.revenue(), next.shops(), next.plots()};
+			for (int i = 0; i < need.length; i++) {
 				int ly = ry + 11 + i * 13;
 				boolean ok = have[i] >= need[i];
 				String value = i == 0 ? Economy.format(have[i]) + " / " + Economy.format(need[i]) : have[i] + " / " + need[i];
@@ -3268,8 +3543,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				g.fill(px, ly + 9, px + w, ly + 10, C_PANEL_2);
 				g.fill(px, ly + 9, px + fill, ly + 10, ok ? C_GREEN : C_GOLD);
 			}
-			ry += 11 + 4 * 13 + 2;
-			g.text(font, Lang.t("Ao subir:", "On level up:"), px, ry, C_GOLD, false);
+			ry += 11 + need.length * 13 + 2;
+			g.text(font, Lang.t("Ao subir:", "On level up:"), px, ry, C_ACCENT, false);
 			List<String> perks = next.perks();
 			for (int i = 0; i < perks.size() && ry + 10 + i * 10 < y1 - 4; i++) {
 				com.cmsj.client.ScrollText.draw(g, font, "• " + perks.get(i), w, px, ry + 10 + i * 10, C_GREEN, false);
@@ -3302,7 +3577,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		var fs = com.cmsj.data.EconomySettings.firms().finance();
 		FirmPayloads.FinanceView f = firm.finance();
 		if (!f.listed()) {
-			g.text(font, Lang.t("Abrir capital (IPO)", "Go public (IPO)"), px, y + 2, C_GOLD, false);
+			g.text(font, Lang.t("Abrir capital (IPO)", "Go public (IPO)"), px, y + 2, C_ACCENT, false);
 			long fee = com.cmsj.tax.TaxState.index(fs.ipoFee());
 			boolean salesOk = firm.revenueTotal() >= fs.ipoMinRevenue();
 			labelValue(g, px, y + 15, w, Lang.t("Vendas totais exigidas", "Total sales required"), Economy.format(fs.ipoMinRevenue()),
@@ -3312,7 +3587,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			g.text(font, Lang.t("Oferecer", "Offer"), px, y + 50, C_TEXT, false);
 			smallButton(g, mx, my, px + 50, y + 47, 14, "-", owner, () -> firmFloatPct = Math.max(1, firmFloatPct - 5));
 			String pct = firmFloatPct + "%";
-			g.centeredText(font, pct, px + 84, y + 50, C_GOLD);
+			Theme.centered(g, font, pct, px + 84, y + 50, C_GOLD);
 			smallButton(g, mx, my, px + 104, y + 47, 14, "+", owner, () -> firmFloatPct = Math.min(fs.maxFloat(), firmFloatPct + 5));
 			long shares = (long) fs.totalShares() * firmFloatPct / 100;
 			String sharesText = shares + Lang.t(" ações", " shares");
@@ -3333,7 +3608,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		MarketPayloads.CompanyRow row = company(stockId);
 		g.text(font, firm.ticker() + Lang.t(" na bolsa", " on the exchange"), px, y + 2, C_GOLD, false);
 		String price = Economy.formatPrice(f.sharePrice());
-		g.text(font, price, px + w - font.width(price), y + 2, C_GOLD, true);
+		g.text(font, price, px + w - font.width(price), y + 2, C_GOLD, !isLight());
 		if (row != null) {
 			drawSeries(g, mx, my, row.history(), (float) f.sharePrice(), px, y + 13, w, 36);
 		}
@@ -3352,18 +3627,18 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				mood > 0.25f ? C_GREEN : mood < -0.25f ? C_RED : C_MUTED);
 		if (mx >= px && mx < px + w && my >= ry + 30 && my < ry + 40) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Investidores NPC", "NPC investors")).withColor(C_GOLD),
-					Component.literal(Lang.t("A cada hora compram (dinheiro entra no caixa)", "Every hour they buy (money goes into the cash)")).withColor(C_MUTED),
-					Component.literal(Lang.t("ou vendem (a empresa paga com o caixa).", "or sell (the company pays from the cash).")).withColor(C_MUTED),
-					Component.literal(Lang.t("Gostam de vendas subindo e dividendos altos;", "They like rising sales and high dividends;")).withColor(C_GREEN),
-					Component.literal(Lang.t("fogem de vendas caindo e empréstimo atrasado.", "they flee falling sales and overdue loans.")).withColor(C_RED),
-					Component.literal(Lang.t("▲/▼: o que fizeram na última hora.", "▲/▼: what they did last hour.")).withColor(C_DISABLED)), mx, my));
+					Component.literal(Lang.t("Investidores NPC", "NPC investors")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("A cada hora compram (dinheiro entra no caixa)", "Every hour they buy (money goes into the cash)")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("ou vendem (a empresa paga com o caixa).", "or sell (the company pays from the cash).")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Gostam de vendas subindo e dividendos altos;", "They like rising sales and high dividends;")).withColor(tip(C_GREEN)),
+					Component.literal(Lang.t("fogem de vendas caindo e empréstimo atrasado.", "they flee falling sales and overdue loans.")).withColor(tip(C_RED)),
+					Component.literal(Lang.t("▲/▼: o que fizeram na última hora.", "▲/▼: what they did last hour.")).withColor(tip(C_DISABLED))), mx, my));
 		}
 		ry += 10;
 		g.text(font, Lang.t("Dividendos", "Dividends"), px, ry + 35, C_TEXT, false);
 		smallButton(g, mx, my, px + 60, ry + 32, 14, "-", owner && !pending,
 				() -> firmRequest(FirmPayloads.Action.SET_PAYOUT, 0, Math.max(0, f.payout() - 5), 0, 0, ""));
-		g.centeredText(font, f.payout() + "%", px + 92, ry + 35, C_GOLD);
+		Theme.centered(g, font, f.payout() + "%", px + 92, ry + 35, C_GOLD);
 		smallButton(g, mx, my, px + 110, ry + 32, 14, "+", owner && !pending,
 				() -> firmRequest(FirmPayloads.Action.SET_PAYOUT, 0, Math.min(fs.maxPayout(), f.payout() + 5), 0, 0, ""));
 		String perDay = Lang.t("das vendas/dia", "of daily sales");
@@ -3388,7 +3663,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		// Lista (abas internas).
 		g.fill(x0, py, x0 + FIRM_LIST_W, y1, C_PANEL);
 		int tx = x0 + 4;
-		tx += subTab(g, mx, my, tx, py + 3, Lang.t("Lojas ", "Shops ") + firm.shops().stream().filter(FirmPayloads.ShopRow::linked).count(),
+		tx += subTab(g, mx, my, tx, py + 3, Lang.t("Lojas ", "Shops ") + firmShopSlots(),
 				firmTab == FIRM_TAB_SHOPS, () -> {
 					firmTab = FIRM_TAB_SHOPS;
 					firmScroll = 0;
@@ -3474,15 +3749,45 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 				g.text(font, member.name(), x0 + 16, ry + 3, C_TEXT, false);
 				g.text(font, firmRole(member.role()), x0 + 20 + font.width(member.name()), ry + 3, firmRoleColor(member.role()), false);
 				int bx = rowRight;
+				boolean paid = !com.cmsj.firm.FirmData.isOwner(member.role());
+				int nameW = 8 + font.width(member.name()) + 4 + font.width(firmRole(member.role()));
+				if (paid && (boss || member.me()) && mx >= x0 + 8 && mx < x0 + 8 + nameW && my >= ry && my < ry + rowH) {
+					g.fill(x0 + 16, ry + rowH - 3, x0 + 16 + font.width(member.name()), ry + rowH - 2, C_BLUE);
+					List<Component> lines = new ArrayList<>();
+					lines.add(Component.literal(Lang.t("Contrato de ", "Contract: ") + member.name()).withColor(tip(C_GOLD)));
+					contractLines(member.contract(), member.salary()).forEach(l -> lines.add(Component.literal(l).withColor(tip(C_MUTED))));
+					if (member.commissionTotal() > 0) {
+						lines.add(Component.literal(Lang.t("Comissões recebidas: ", "Commissions earned: ") + Economy.format(member.commissionTotal())).withColor(tip(C_GREEN)));
+					}
+					if (owner) {
+						lines.add(Component.literal(Lang.t("Clique para propor outro contrato", "Click to offer another contract")).withColor(tip(C_BLUE)));
+					}
+					tooltips.add(() -> g.setComponentTooltipForNextFrame(font, lines, mx, my));
+				}
+				if (owner && paid) {
+					building.add(new Hotspot(x0 + 8, ry, nameW, rowH - 1, () -> openOffer(member.name(), member.role(), member.contract())));
+				}
 				boolean canKick = com.cmsj.firm.FirmData.isBoss(firm.myRole())
 						&& com.cmsj.firm.FirmData.rank(member.role()) > com.cmsj.firm.FirmData.rank(firm.myRole());
 				if (canKick) {
 					bx -= 11;
-					miniButton(g, mx, my, bx, ry + 1, 11, "x", !pending, C_RED,
-							() -> firmRequest(FirmPayloads.Action.KICK, 0, 0, 0, 0, member.uuid()));
+					boolean confirm = kickConfirm.equals(member.uuid()) && System.currentTimeMillis() < kickConfirmUntil;
+					miniButton(g, mx, my, bx, ry + 1, 11, confirm ? "!" : "x", !pending, C_RED, () -> {
+						if (kickConfirm.equals(member.uuid()) && System.currentTimeMillis() < kickConfirmUntil) {
+							kickConfirm = "";
+							firmRequest(FirmPayloads.Action.KICK, 0, 0, 0, 0, member.uuid());
+						} else {
+							kickConfirm = member.uuid();
+							kickConfirmUntil = System.currentTimeMillis() + 3000;
+						}
+					});
 					if (mx >= bx && mx < bx + 11 && my >= ry && my < ry + rowH) {
 						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-								Component.literal(Lang.t("Tirar da empresa", "Remove from company")).withColor(C_RED)), mx, my));
+								Component.literal(confirm ? Lang.t("Clique de novo para demitir", "Click again to fire")
+										: Lang.t("Tirar da empresa", "Remove from company")).withColor(tip(C_RED)),
+								Component.literal(member.contract().hasPenalty() ? Lang.t("Multa paga pelo caixa: ", "Penalty paid from the cash: ")
+										+ Economy.format(member.contract().penalty()) : Lang.t("Sem multa. Salário atrasado é pago.", "No penalty. Overdue salary is paid."))
+										.withColor(tip(C_MUTED))), mx, my));
 					}
 				}
 				if (owner && !com.cmsj.firm.FirmData.isOwner(member.role())) {
@@ -3503,19 +3808,20 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 					if (mx >= bx && mx < bx + bw && my >= ry && my < ry + rowH) {
 						tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
 								Component.literal(isCoo ? Lang.t("Volta a ser gerente", "Back to manager")
-										: Lang.t("Nomear COO (segundo dono)", "Make COO (second owner)")).withColor(C_GOLD),
+										: Lang.t("Nomear COO (segundo dono)", "Make COO (second owner)")).withColor(tip(C_GOLD)),
 								Component.literal(Lang.t("O COO faz tudo que o CEO faz: saca, define salários,",
-										"The COO does everything the CEO does: withdraws, sets salaries,")).withColor(C_MUTED),
+										"The COO does everything the CEO does: withdraws, sets salaries,")).withColor(tip(C_MUTED)),
 								Component.literal(Lang.t("pega empréstimo, abre capital e muda cargos.",
-										"takes loans, goes public and changes roles.")).withColor(C_MUTED),
+										"takes loans, goes public and changes roles.")).withColor(tip(C_MUTED)),
 								Component.literal(Lang.t("Só o CEO fecha a empresa e escolhe o COO. Só há um.",
-										"Only the CEO closes the company and picks the COO. Just one.")).withColor(C_DISABLED)), mx, my));
+										"Only the CEO closes the company and picks the COO. Just one.")).withColor(tip(C_DISABLED))), mx, my));
 					}
 				}
 			} else {
 				FirmPayloads.InviteRow invite = firm.sentInvites().get(index - firm.members().size());
 				g.text(font, invite.name(), x0 + 16, ry + 3, C_MUTED, false);
-				g.text(font, Lang.t("convidado", "invited"), x0 + 20 + font.width(invite.name()), ry + 3, C_DISABLED, false);
+				g.text(font, firm.members().stream().anyMatch(m -> m.uuid().equals(invite.id())) ? Lang.t("contrato enviado", "contract sent")
+						: Lang.t("convidado", "invited"), x0 + 20 + font.width(invite.name()), ry + 3, C_DISABLED, false);
 				if (boss) {
 					miniButton(g, mx, my, rowRight - 11, ry + 1, 11, "x", !pending, C_RED,
 							() -> firmRequest(FirmPayloads.Action.CANCEL_INVITE, 0, 0, 0, 0, invite.id()));
@@ -3533,21 +3839,22 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if (firmTab == FIRM_TAB_MEMBERS) {
 			if (boss) {
 				boolean canInvite = !pending && !friendBox.getValue().isBlank();
-				miniButton(g, mx, my, x0 + FIRM_LIST_W - 62, y1 - 16, 56, Lang.t("Convidar", "Invite"), canInvite, C_GREEN, this::firmInvite);
+				miniButton(g, mx, my, x0 + FIRM_LIST_W - 62, y1 - 16, 56,
+						owner ? Lang.t("Contrato", "Contract") : Lang.t("Convidar", "Invite"), canInvite, C_GREEN, this::firmInvite);
 			} else {
 				g.text(font, Lang.t("Só dono e gerentes convidam.", "Only owner and managers invite."), x0 + 6, y1 - 14, C_DISABLED, false);
 			}
 		} else if (rows > 0 && firmTab == FIRM_TAB_SHOPS && my >= listY && my < listBottom && mx >= x0 && mx < x0 + FIRM_LIST_W) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Loja vinculada", "Linked shop")).withColor(C_GOLD),
-					Component.literal(Lang.t("A renda vai para o caixa da empresa.", "Its income goes to the company cash.")).withColor(C_MUTED),
-					Component.literal(Lang.t("Membros podem abrir e repor;", "Members can open and restock it;")).withColor(C_MUTED),
-					Component.literal(Lang.t("gerentes mudam as margens.", "managers change the margins.")).withColor(C_MUTED)), mx, my));
+					Component.literal(Lang.t("Loja vinculada", "Linked shop")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("A renda vai para o caixa da empresa.", "Its income goes to the company cash.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("Membros podem abrir e repor;", "Members can open and restock it;")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("gerentes mudam as margens.", "managers change the margins.")).withColor(tip(C_MUTED))), mx, my));
 		} else if (rows > 0 && firmTab == FIRM_TAB_PLOTS && my >= listY && my < listBottom && mx >= x0 && mx < x0 + FIRM_LIST_W) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Terreno vinculado", "Linked plot")).withColor(C_GOLD),
-					Component.literal(Lang.t("Todos da empresa constroem nele.", "Everyone in the company builds on it.")).withColor(C_MUTED),
-					Component.literal(Lang.t("O IPTU sai do caixa da empresa.", "Its land tax comes from the company cash.")).withColor(C_MUTED)), mx, my));
+					Component.literal(Lang.t("Terreno vinculado", "Linked plot")).withColor(tip(C_GOLD)),
+					Component.literal(Lang.t("Todos da empresa constroem nele.", "Everyone in the company builds on it.")).withColor(tip(C_MUTED)),
+					Component.literal(Lang.t("O IPTU sai do caixa da empresa.", "Its land tax comes from the company cash.")).withColor(tip(C_MUTED))), mx, my));
 		}
 	}
 
@@ -3583,6 +3890,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 
 	private void firmInvite() {
 		String name = friendBox.getValue().trim();
+		if (!pending && !name.isEmpty() && com.cmsj.firm.FirmData.isOwner(data.firm().myRole())) {
+			openOffer(name, com.cmsj.firm.FirmData.EMPLOYEE, com.cmsj.firm.FirmData.Contract.STANDARD);
+			return;
+		}
 		if (!pending && !name.isEmpty()) {
 			firmRequest(FirmPayloads.Action.INVITE, 0, 0, 0, 0, name);
 			friendBox.setValue("");
@@ -3732,7 +4043,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		com.cmsj.client.ScrollText.draw(g, font, c.name(), w, px, y0 + 5, C_TEXT, false);
 		g.text(font, c.ticker() + " • " + MarketCategory.byOrdinal(c.category()).label(), px, y0 + 15, C_MUTED, false);
 		String price = Economy.formatPrice(c.price());
-		g.text(font, price, px + w - font.width(price), y0 + 15, C_GOLD, true);
+		g.text(font, price, px + w - font.width(price), y0 + 15, C_GOLD, !isLight());
 		double change = change24(c);
 		String chText = Lang.tr("24h ") + (change >= 0 ? "▲ " : "▼ ") + percent(Math.abs(change), false);
 		g.text(font, chText, px, y0 + 26, change >= 0 ? C_GREEN : C_RED, false);
@@ -3742,18 +4053,18 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		g.text(font, divText, px + w - font.width(divText), y0 + 26, c.dividendYield() > 0 ? C_GOLD : C_DISABLED, false);
 		if (mx >= px + w - font.width(divText) && mx < px + w && my >= y0 + 24 && my < y0 + 35) {
 			tooltips.add(() -> g.setComponentTooltipForNextFrame(font, List.of(
-					Component.literal(Lang.t("Dividendos", "Dividends")).withColor(C_GOLD),
+					Component.literal(Lang.t("Dividendos", "Dividends")).withColor(tip(C_GOLD)),
 					Component.literal(c.dividendYield() > 0
 							? Lang.t("Paga " + yieldText(c.dividendYield()) + " do preço da ação por dia,",
 							Lang.tr("Pays ") + yieldText(c.dividendYield()) + Lang.tr(" of the share price per day,"))
-							: Lang.t("Essa empresa reinveste tudo: não paga renda,", "This company reinvests everything: no income,")).withColor(C_MUTED),
+							: Lang.t("Essa empresa reinveste tudo: não paga renda,", "This company reinvests everything: no income,")).withColor(tip(C_MUTED)),
 					Component.literal(c.dividendYield() > 0
 							? Lang.t("direto na conta corrente, à meia-noite do mercado.", "straight to your checking account at market midnight.")
-: Lang.t("aposta só na valorização da ação.", "you only bet on the share price.")).withColor(C_MUTED),
+: Lang.t("aposta só na valorização da ação.", "you only bet on the share price.")).withColor(tip(C_MUTED)),
 						Component.literal(c.dividendYield() > 0
 								? Lang.t("≈" + yieldText(c.dividendYield() * com.cmsj.data.EconomySettings.bank().dividendMonthDays()) + " por mês (" + com.cmsj.data.EconomySettings.bank().dividendMonthDays() + " dias de jogo).",
 								"≈" + yieldText(c.dividendYield() * com.cmsj.data.EconomySettings.bank().dividendMonthDays()) + " per month (" + com.cmsj.data.EconomySettings.bank().dividendMonthDays() + " game days).")
-								: "").withColor(C_GOLD)), mx, my));
+								: "").withColor(tip(C_GOLD))), mx, my));
 		}
 		drawSeries(g, mx, my, c.history(), (float) c.price(), px, y0 + 37, w, 46);
 
@@ -3782,7 +4093,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		long maxBuy = (long) Math.floor(data.balance() / (c.price() * 1.005));
 		smallButton(g, mx, my, px, qy, 14, "-", true, () -> stockQty = Math.max(1, stockQty - 1));
 		g.fill(px + 16, qy, px + 60, qy + 14, C_PANEL_2);
-		g.centeredText(font, String.valueOf(stockQty), px + 38, qy + 3, C_TEXT);
+		Theme.centered(g, font, String.valueOf(stockQty), px + 38, qy + 3, C_TEXT);
 		smallButton(g, mx, my, px + 62, qy, 14, "+", true, () -> stockQty = Math.min(maxStockQty(), stockQty + 1));
 		smallButton(g, mx, my, px + 80, qy, 22, "10", true, () -> stockQty = Math.min(maxStockQty(), 10));
 		smallButton(g, mx, my, px + 104, qy, 26, "100", true, () -> stockQty = Math.min(maxStockQty(), 100));
@@ -3811,7 +4122,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 
 	private void drawPortfolio(GuiGraphicsExtractor g, int px, int y0, int w) {
 		MarketPayloads.BankView bank = data.bank();
-		g.text(font, Lang.tr("Sua carteira"), px, y0 + 5, C_GOLD, false);
+		g.text(font, Lang.tr("Sua carteira"), px, y0 + 5, C_ACCENT, false);
 		labelValue(g, px, y0 + 18, w, Lang.tr("Valor"), Economy.format(bank.portfolioValue()), C_BLUE);
 		labelValue(g, px, y0 + 28, w, Lang.tr("Investido"), Economy.format(bank.portfolioCost()), C_MUTED);
 		long profit = bank.portfolioValue() - bank.portfolioCost();
@@ -3848,7 +4159,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 	private void drawSeries(GuiGraphicsExtractor g, int mx, int my, float[] values, float current, int x, int y, int w, int h) {
 		g.fill(x, y, x + w, y + h, C_PANEL_2);
 		if (values.length < 2) {
-			g.centeredText(font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
+			Theme.centered(g, font, Lang.tr("Sem histórico"), x + w / 2, y + h / 2 - 4, C_MUTED);
 			return;
 		}
 		float[] v = values.clone();
@@ -3883,7 +4194,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if (mx >= x && mx < x + w && my >= y && my < y + h) {
 			int idx = Math.clamp((int) Math.round((double) (mx - x) / (w - 1) * (v.length - 1)), 0, v.length - 1);
 			int hoursAgo = v.length - 1 - idx;
-			g.fill(mx, y, mx + 1, y + h, 0x60FFFFFF);
+			g.fill(mx, y, mx + 1, y + h, alpha(C_TEXT, 0x60));
 			g.setTooltipForNextFrame(font, Component.literal(Economy.formatPrice(v[idx])
 					+ (hoursAgo == 0 ? Lang.tr(" (agora)") : Lang.tr(" (há ") + hoursAgo + Lang.tr("h)"))), mx, my);
 		}
@@ -3948,7 +4259,7 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		boolean hover = enabled && mx >= x && mx < x + w && my >= y && my < y + 14;
 		g.fill(x, y, x + w, y + 14, hover ? C_HOVER : C_PANEL_2);
 		g.outline(x, y, w, 14, hover ? C_MUTED : C_BORDER);
-		g.centeredText(font, label, x + w / 2, y + 3, enabled ? C_TEXT : C_DISABLED);
+		Theme.centered(g, font, label, x + w / 2, y + 3, enabled ? C_TEXT : C_DISABLED);
 		if (enabled) {
 			building.add(new Hotspot(x, y, w, 14, action));
 		}
@@ -3962,19 +4273,12 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if (enabled) {
 			g.fill(x, y + 15, x + w, y + 16, accent);
 		}
-		g.centeredText(font, label, x + w / 2, y + 4, enabled ? C_BUTTON_TEXT : C_DISABLED);
+		Theme.centered(g, font, label, x + w / 2, y + 4, enabled ? C_BUTTON_TEXT : C_DISABLED);
 		if (enabled) {
 			building.add(new Hotspot(x, y, w, 16, action));
 		}
 	}
 
-	/** Escurece a cor ({@code factor} 1 = igual, 0 = preto). */
-	private static int shade(int color, double factor) {
-		int r = (int) ((color >> 16 & 0xFF) * factor);
-		int gr = (int) ((color >> 8 & 0xFF) * factor);
-		int b = (int) ((color & 0xFF) * factor);
-		return 0xFF000000 | r << 16 | gr << 8 | b;
-	}
 
 	/** Rendimento diário de dividendos, com duas casas (ex.: 0,25%). */
 	private static String yieldText(double fraction) {
@@ -4017,6 +4321,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		if ((search.isVisible() && search.isMouseOver(event.x(), event.y()))
 				|| (amountBox.isVisible() && amountBox.isMouseOver(event.x(), event.y()))
 				|| (friendBox.isVisible() && friendBox.isMouseOver(event.x(), event.y()))
+				|| (offerSalaryBox.isVisible() && offerSalaryBox.isMouseOver(event.x(), event.y()))
+				|| (offerPenaltyBox.isVisible() && offerPenaltyBox.isMouseOver(event.x(), event.y()))
 				|| (welcomeBox.isVisible() && welcomeBox.isMouseOver(event.x(), event.y()))
 				|| (firmNameBox.isVisible() && firmNameBox.isMouseOver(event.x(), event.y()))) {
 			return super.mouseClicked(event, doubleClick);
@@ -4028,6 +4334,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		amountBox.setFocused(false);
 		friendBox.setFocused(false);
 		firmNameBox.setFocused(false);
+		offerSalaryBox.setFocused(false);
+		offerPenaltyBox.setFocused(false);
 		welcomeBox.setFocused(false);
 		setFocused(null);
 		for (int i = current.size() - 1; i >= 0; i--) {
@@ -4062,6 +4370,10 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 		}
 		if (mode == Mode.LAND_MINE) {
 			landScroll -= (int) Math.signum(scrollY);
+			return true;
+		}
+		if (mode == Mode.SHOPS) {
+			shopScroll -= (int) Math.signum(scrollY);
 			return true;
 		}
 		if (mode == Mode.COMPANY) {
@@ -4104,7 +4416,8 @@ Component.literal(Lang.t("Prazo e juros só correm enquanto você está online."
 			saveWelcome();
 			return true;
 		}
-		if (!search.isFocused() && !welcomeBox.isFocused() && !amountBox.isFocused() && !friendBox.isFocused() && !firmNameBox.isFocused() && minecraft != null
+		if (!search.isFocused() && !welcomeBox.isFocused() && !amountBox.isFocused() && !friendBox.isFocused() && !firmNameBox.isFocused()
+				&& !offerSalaryBox.isFocused() && !offerPenaltyBox.isFocused() && minecraft != null
 				&& minecraft.options.keyInventory.matches(event)) {
 			onClose();
 			return true;

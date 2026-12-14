@@ -47,18 +47,18 @@ public final class CareerLevels {
 			new Reward(16, "Bônus de mercador", "Recebe $100.", 10000),
 			new Reward(17, "Agenda cheia", "+2 contratos ativos no total.", 0),
 			new Reward(18, "Negociador", "Vendas no mercado rendem +6%.", 0),
-			new Reward(19, "Rede de lojas", "Até 4 baús de loja.", 0),
+			new Reward(19, "Bônus de lojista", "Recebe $200.", 20000),
 			new Reward(20, "Mercador", "Título de Mercador e $200.", 20000),
 			new Reward(21, "Carteira de ordens", "Até 9 ordens de compra.", 0),
 			new Reward(22, "Bônus de praça", "Recebe $250.", 25000),
 			new Reward(23, "Freguesia fiel", "+2 clientes por hora em cada loja.", 0),
-			new Reward(24, "Quinta loja", "Até 5 baús de loja.", 0),
+			new Reward(24, "Bônus de feira", "Recebe $300.", 30000),
 			new Reward(25, "Lábia", "Vendas no mercado rendem +8%.", 0),
 			new Reward(26, "Rotas do Nether", "Itens de progressão vendem por +7% no mercado.", 0),
 			new Reward(27, "Bônus de entreposto", "Recebe $400.", 40000),
 			new Reward(28, "Escritório", "+3 contratos ativos no total.", 0),
 			new Reward(29, "Ordens longas", "Ordens de compra valem 120h em vez de 72h.", 0),
-			new Reward(30, "Barão do Comércio", "Título de Barão, até 6 lojas e $600.", 60000),
+			new Reward(30, "Barão do Comércio", "Título de Barão e $600.", 60000),
 			new Reward(31, "Rota das caravanas", "Caravanas aparecem com mais frequência.", 0),
 			new Reward(32, "Negociante nato", "Vendas no mercado rendem +10%.", 0),
 			new Reward(33, "Bônus de guilda", "Recebe $800.", 80000),
@@ -66,13 +66,13 @@ public final class CareerLevels {
 			new Reward(35, "Monopólio do Nether", "Itens de progressão vendem por +9% no mercado.", 0),
 			new Reward(36, "Corretora", "Até 12 ordens de compra.", 0),
 			new Reward(37, "Bônus de banqueiro", "Recebe $1.000.", 100000),
-			new Reward(38, "Sétima loja", "Até 7 baús de loja.", 0),
+			new Reward(38, "Bônus de investidor", "Recebe $1.200.", 120000),
 			new Reward(39, "Agenda lotada", "+4 contratos ativos no total.", 0),
 			new Reward(40, "Grande Mercador", "Título de Grande Mercador, vendas +12% e $1.500.", 150000),
 			new Reward(41, "Bônus de exportador", "Recebe $1.800.", 180000),
 			new Reward(42, "Clientela da região", "+4 clientes por hora em cada loja.", 0),
 			new Reward(43, "Caravanas ricas", "Caravanas pagam 25% a mais.", 0),
-			new Reward(44, "Império de lojas", "Até 8 baús de loja.", 0),
+			new Reward(44, "Bônus de empresário", "Recebe $2.500.", 250000),
 			new Reward(45, "Livre comércio", "Itens de progressão vendem por +12% no mercado.", 0),
 			new Reward(46, "Bônus de financista", "Recebe $3.000.", 300000),
 			new Reward(47, "Mestre negociador", "Vendas no mercado rendem +13%.", 0),
@@ -174,9 +174,9 @@ public final class CareerLevels {
 		return level >= 29 ? 120 : 72;
 	}
 
+	/** Lojas próprias, sem empresa (no máximo 3). As de empresa têm o limite de {@link com.cmsj.firm.FirmLevels#shopLimit}. */
 	public static int maxShops(int level) {
-		return level >= 44 ? 8 : level >= 38 ? 7 : level >= 30 ? 6 : level >= 24 ? 5 : level >= 19 ? 4
-				: level >= 13 ? 3 : level >= 7 ? 2 : level >= 4 ? 1 : 0;
+		return level >= 13 ? 3 : level >= 7 ? 2 : level >= 4 ? 1 : 0;
 	}
 
 	public static int extraContractSlots(int level) {

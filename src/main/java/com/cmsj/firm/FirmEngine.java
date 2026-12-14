@@ -219,6 +219,12 @@ public final class FirmEngine {
 			return fail(Lang.t("Quite o empréstimo antes de fechar (o caixa não cobre a dívida).",
 					"Pay off the loan before closing (the cash doesn't cover the debt)."));
 		}
+		// Antes do dono: salários atrasados e multas dos contratos em vigor.
+		firm.members.forEach((uuid, m) -> {
+			if (!uuid.equals(player.getUUID())) {
+				exitMessage(server, uuid, FirmFinanceEngine.settleExit(server, firm, uuid, m, true), true);
+			}
+		});
 		long cash = firm.cash;
 		BankEngine.credit(server, player.getUUID(), cash);
 		for (UUID member : new ArrayList<>(firm.members.keySet())) {
@@ -228,8 +234,7 @@ public final class FirmEngine {
 						"[Company] " + firm.name + " was closed by its owner."), ChatFormatting.GOLD);
 			}
 		}
-		data.firms.remove(firm.id);
-		data.markDirty();
+		data.remove(firm.id);
 		return ok(Lang.t("Empresa fechada. " + Economy.format(cash) + " do caixa foram para a sua conta.",
 				"Company closed. " + Economy.format(cash) + " from its cash went to your account."));
 	}
@@ -311,12 +316,68 @@ public final class FirmEngine {
 
 	// ------------------------------------------------------------------ membros
 
+	/** {atrasado, multa} do acerto, para quem saiu. */
+	private static void exitMessage(MinecraftServer server, UUID uuid, long[] paid, boolean fired) {
+		if (paid[0] > 0) {
+			notify(server, uuid, () -> Lang.t("[Empresa] Salário atrasado pago: " + Economy.format(paid[0]) + ".",
+					"[Company] Overdue salary paid: " + Economy.format(paid[0]) + "."), ChatFormatting.GREEN);
+		}
+		if (paid[1] > 0) {
+			notify(server, uuid, () -> fired
+					? Lang.t("[Empresa] Multa do contrato: você recebeu " + Economy.format(paid[1]) + ".",
+							"[Company] Contract penalty: you received " + Economy.format(paid[1]) + ".")
+					: Lang.t("[Empresa] Multa do contrato: você pagou " + Economy.format(paid[1]) + ".",
+							"[Company] Contract penalty: you paid " + Economy.format(paid[1]) + "."),
+					fired ? ChatFormatting.GREEN : ChatFormatting.RED);
+		}
+	}
+
+	public static final int MAX_DAYS = 60;
+	public static final int MAX_COMMISSION = 50;
+
+	/** CEO ou COO propõe um contrato a um jogador de fora ou a um membro. {@code request}: nome|termos. */
+	public static Result propose(ServerPlayer player, String request) {
+		FirmData.Firm firm = of(player.level().getServer(), player.getUUID());
+		if (firm == null || !FirmData.isOwner(firm.roleOf(player.getUUID()))) {
+			return fail(Lang.t("Só CEO e COO propõem contratos.", "Only the CEO and COO offer contracts."));
+		}
+		int bar = request.indexOf('|');
+		FirmData.Contract c = bar < 0 ? null : FirmData.Contract.parse(request.substring(bar + 1));
+		if (c == null) {
+			return fail(Lang.t("Proposta inválida.", "Invalid offer."));
+		}
+		long max = EconomySettings.firms().finance().maxSalary();
+		int days = Math.clamp(c.daysLeft(), 0, MAX_DAYS);
+		return invite(player, request.substring(0, bar), new FirmData.Contract(
+				c.role() == FirmData.MANAGER ? FirmData.MANAGER : FirmData.EMPLOYEE, Math.clamp(c.salary(), -1, max), days,
+				Math.clamp(c.commission(), 0, MAX_COMMISSION), days == 0 ? 0 : Math.clamp(c.penalty(), 0, max * 10)));
+	}
+
+	/** Convite simples: funcionário com o salário do cargo. */
 	public static Result invite(ServerPlayer player, String name) {
+		return invite(player, name, FirmData.Contract.STANDARD);
+	}
+
+	private static Result invite(ServerPlayer player, String name, FirmData.Contract contract) {
 		MinecraftServer server = player.level().getServer();
 		FirmData data = data(server);
 		FirmData.Firm firm = data.of(player.getUUID());
 		if (firm == null || !FirmData.isBoss(firm.roleOf(player.getUUID()))) {
 			return fail(Lang.t("Só CEO, COO ou gerente convidam.", "Only the CEO, COO or a manager can invite."));
+		}
+		for (var e : firm.members.entrySet()) {
+			if (!e.getValue().name.equalsIgnoreCase(name.trim())) {
+				continue;
+			}
+			if (FirmData.isOwner(e.getValue().role) || !FirmData.isOwner(firm.roleOf(player.getUUID()))) {
+				return fail(Lang.t(e.getValue().name + " já faz parte da empresa.", e.getValue().name + " is already in the company."));
+			}
+			firm.invites.put(e.getKey(), new FirmData.Offer(e.getValue().name, contract));
+			data.markDirty();
+			notify(server, e.getKey(), () -> Lang.t("[Empresa] " + firm.name + " propôs um contrato novo. Responda em Negócios › Empresa.",
+					"[Company] " + firm.name + " offered you a new contract. Answer in Business › Company."), ChatFormatting.AQUA);
+			return ok(Lang.t("Contrato proposto a " + e.getValue().name + ". Vale quando for aceito.",
+					"Contract offered to " + e.getValue().name + ". It starts once accepted."));
 		}
 		ServerPlayer target = server.getPlayerList().getPlayerByName(name.trim());
 		if (target == null) {
@@ -327,15 +388,16 @@ public final class FirmEngine {
 					target.getName().getString() + " is already part of a company."));
 		}
 		int maxMembers = EconomySettings.firms().maxMembers() + FirmLevels.extraSlots(firm);
-		if (firm.members.size() + firm.invites.size() >= maxMembers) {
+		long waiting = firm.invites.keySet().stream().filter(u -> !firm.members.containsKey(u) && !u.equals(target.getUUID())).count();
+		if (firm.members.size() + waiting >= maxMembers) {
 			return fail(Lang.t("Limite de " + maxMembers + " membros (contando convites). Suba o nível da empresa para mais vagas.",
 					"Limit of " + maxMembers + " members (invites included). Level up the company for more slots."));
 		}
-		firm.invites.put(target.getUUID(), target.getName().getString());
+		firm.invites.put(target.getUUID(), new FirmData.Offer(target.getName().getString(), contract));
 		data.markDirty();
 		Lang.say(target, () -> Component.literal(Lang.t("[Empresa] " + player.getName().getString() + " convidou você para "
-				+ firm.name + ". Aceite em Negócios › Empresa.", "[Company] " + player.getName().getString() + " invited you to "
-				+ firm.name + ". Accept in Business › Company.")).withStyle(ChatFormatting.AQUA));
+				+ firm.name + ". Veja a proposta em Negócios › Empresa.", "[Company] " + player.getName().getString() + " invited you to "
+				+ firm.name + ". See the offer in Business › Company.")).withStyle(ChatFormatting.AQUA));
 		return ok(Lang.t("Convite enviado para " + target.getName().getString() + ".",
 				"Invite sent to " + target.getName().getString() + "."));
 	}
@@ -352,14 +414,36 @@ public final class FirmEngine {
 		return ok(Lang.t("Convite cancelado.", "Invite cancelled."));
 	}
 
-	public static Result answerInvite(ServerPlayer player, int firmId, boolean accept) {
+	/** {@code terms}: os termos que o jogador viu; se mudaram, o aceite não vale. */
+	public static Result answerInvite(ServerPlayer player, int firmId, boolean accept, String terms) {
 		MinecraftServer server = player.level().getServer();
 		FirmData data = data(server);
 		FirmData.Firm firm = data.get(firmId);
 		if (firm == null || !firm.invites.containsKey(player.getUUID())) {
 			return fail(Lang.t("Esse convite não vale mais.", "That invite is no longer valid."));
 		}
+		FirmData.Contract contract = firm.invites.get(player.getUUID()).contract();
+		if (accept && !contract.terms().equals(terms)) {
+			return fail(Lang.t("A proposta mudou. Confira os termos e aceite de novo.", "The offer changed. Check the terms and accept again."));
+		}
 		firm.invites.remove(player.getUUID());
+		FirmData.Member current = firm.members.get(player.getUUID());
+		if (current != null) {
+			data.markDirty();
+			if (FirmData.isOwner(current.role)) {
+				return fail(Lang.t("Esse convite não vale mais.", "That invite is no longer valid."));
+			}
+			if (accept) {
+				current.role = contract.role();
+				current.contract = contract;
+			}
+			notifyMembers(server, firm, player.getUUID(), () -> accept
+					? Lang.t("[Empresa] " + current.name + " aceitou o contrato novo.", "[Company] " + current.name + " accepted the new contract.")
+					: Lang.t("[Empresa] " + current.name + " recusou o contrato novo.", "[Company] " + current.name + " declined the new contract."),
+					ChatFormatting.AQUA);
+			return ok(accept ? Lang.t("Contrato novo em vigor.", "New contract in effect.")
+					: Lang.t("Proposta recusada. Nada muda.", "Offer declined. Nothing changes."));
+		}
 		if (!accept) {
 			data.markDirty();
 			return ok(Lang.t("Convite recusado.", "Invite declined."));
@@ -368,13 +452,16 @@ public final class FirmEngine {
 			data.markDirty();
 			return fail(Lang.t("Saia da sua empresa antes de entrar em outra.", "Leave your company before joining another."));
 		}
-		firm.members.put(player.getUUID(), new FirmData.Member(player.getName().getString(), FirmData.EMPLOYEE));
+		FirmData.Member joined = new FirmData.Member(player.getName().getString(), contract.role());
+		joined.contract = contract;
+		firm.members.put(player.getUUID(), joined);
 		// Um convite aceito apaga os outros.
 		data.firms.values().forEach(f -> f.invites.remove(player.getUUID()));
 		data.markDirty();
 		notifyMembers(server, firm, player.getUUID(), () -> Lang.t("[Empresa] " + player.getName().getString() + " entrou na empresa.",
 				"[Company] " + player.getName().getString() + " joined the company."), ChatFormatting.AQUA);
-		return ok(Lang.t("Você entrou em " + firm.name + " como funcionário!", "You joined " + firm.name + " as an employee!"));
+		return ok(Lang.t("Você entrou em " + firm.name + " como " + roleName(joined.role).toLowerCase() + "!",
+				"You joined " + firm.name + " as " + roleName(joined.role).toLowerCase() + "!"));
 	}
 
 	public static Result kick(ServerPlayer player, String uuid) {
@@ -389,12 +476,19 @@ public final class FirmEngine {
 		if (target.equals(player.getUUID()) || !FirmData.isBoss(myRole) || FirmData.rank(theirRole) <= FirmData.rank(myRole)) {
 			return fail(Lang.t("Você não pode tirar esse membro.", "You can't remove that member."));
 		}
+		if (firm.members.get(target).contract.hasPenalty() && !FirmData.isOwner(myRole)) {
+			return fail(Lang.t("Esse contrato tem multa: só CEO e COO demitem.", "That contract has a penalty: only the CEO and COO can fire."));
+		}
 		FirmData.Member removed = firm.members.remove(target);
+		firm.invites.remove(target);
+		long[] paid = FirmFinanceEngine.settleExit(server, firm, target, removed, true);
+		exitMessage(server, target, paid, true);
 		unlinkAssets(server, target, firm.id);
 		data(server).markDirty();
 		notify(server, target, () -> Lang.t("[Empresa] Você foi removido de " + firm.name + ".",
 				"[Company] You were removed from " + firm.name + "."), ChatFormatting.GOLD);
-		return ok(Lang.t(removed.name + " saiu da empresa.", removed.name + " left the company."));
+		String cost = paid[0] + paid[1] <= 0 ? "" : Lang.t(" Acerto pago pelo caixa: ", " Settlement paid from the cash: ") + Economy.format(paid[0] + paid[1]) + ".";
+		return ok(Lang.t(removed.name + " saiu da empresa.", removed.name + " left the company.") + cost);
 	}
 
 	/** O dono troca o cargo de um membro entre gerente e funcionário. */
@@ -441,7 +535,8 @@ public final class FirmEngine {
 			}
 			member.role = FirmData.COO;
 		}
-		firm.finance.owedSalary.remove(target);
+		member.contract = FirmData.Contract.STANDARD; // o COO é dono: não tem contrato
+		firm.invites.remove(target);
 		data(server).markDirty();
 		boolean coo = member.role == FirmData.COO;
 		notifyMembers(server, firm, null, () -> coo
@@ -462,7 +557,9 @@ public final class FirmEngine {
 		if (firm.roleOf(player.getUUID()) == FirmData.OWNER) {
 			return fail(Lang.t("O CEO não sai: feche a empresa.", "The CEO can't leave: close the company instead."));
 		}
-		firm.members.remove(player.getUUID());
+		FirmData.Member me = firm.members.remove(player.getUUID());
+		firm.invites.remove(player.getUUID());
+		exitMessage(server, player.getUUID(), FirmFinanceEngine.settleExit(server, firm, player.getUUID(), me, false), false);
 		unlinkAssets(server, player.getUUID(), firm.id);
 		data(server).markDirty();
 		notifyMembers(server, firm, null, () -> Lang.t("[Empresa] " + player.getName().getString() + " saiu da empresa.",
@@ -481,7 +578,17 @@ public final class FirmEngine {
 		for (CareerData.Shop shop : CareerEngine.profile(server, player.getUUID()).shops) {
 			if (shop.id == shopId) {
 				boolean link = shop.company != firm.id;
+				int limit = link ? FirmLevels.shopLimit(firm) : com.cmsj.career.ShopRules.personalLimit(server, player.getUUID());
+				if (link && com.cmsj.career.ShopRules.linked(server, firm).size() >= limit) {
+					return fail(Lang.t("A empresa já tem " + limit + " lojas, o limite do nível dela.",
+							"The company already has " + limit + " shops, its level's limit."));
+				}
+				if (!link && com.cmsj.career.ShopRules.personal(server, player.getUUID()).size() >= limit) {
+					return fail(Lang.t("Você já tem " + limit + " lojas próprias, o seu limite. Feche uma antes de desvincular.",
+							"You already have " + limit + " shops of your own, your limit. Close one before unlinking."));
+				}
 				shop.company = link ? firm.id : -1;
+				shop.credits.clear();
 				CareerEngine.data(server).markDirty();
 				refreshLabel(server, shop);
 				return ok(link ? Lang.t("Loja vinculada: a renda dela vai para o caixa de " + firm.name + ".",
@@ -516,6 +623,7 @@ public final class FirmEngine {
 		for (CareerData.Shop shop : CareerEngine.profile(server, player).shops) {
 			if (shop.company == firmId) {
 				shop.company = -1;
+				shop.credits.clear();
 				refreshLabel(server, shop);
 			}
 		}

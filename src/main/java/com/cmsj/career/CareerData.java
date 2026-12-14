@@ -82,13 +82,19 @@ public class CareerData extends SavedData {
 
 	/** Baú de loja do jogador. {@code status}: 0 = ok, 1 = vazio, 2 = baú sumiu. */
 	/** Campos da loja que não cabem nos 16 de um codec; ficam no mesmo nível no arquivo. */
-	private record Extra(Map<String, Integer> itemMargins, int company, ShopUpgrades.Perks perks) {
+	private record Extra(Map<String, Integer> itemMargins, int company, ShopUpgrades.Perks perks, String category, boolean categoryFree,
+			Map<String, Map<UUID, Integer>> credits) {
 		static final com.mojang.serialization.MapCodec<Extra> CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
 				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("item_margins", Map.of()).forGetter(Extra::itemMargins),
 				Codec.INT.optionalFieldOf("company", -1).forGetter(Extra::company),
 				ShopUpgrades.Perks.CODEC.optionalFieldOf("upgrades").forGetter(e -> e.perks.paid.isEmpty()
-						? java.util.Optional.empty() : java.util.Optional.of(e.perks))
-		).apply(i, (margins, company, perks) -> new Extra(margins, company, perks.orElseGet(ShopUpgrades.Perks::new))));
+						? java.util.Optional.empty() : java.util.Optional.of(e.perks)),
+				Codec.STRING.optionalFieldOf("category", "").forGetter(Extra::category),
+				Codec.BOOL.optionalFieldOf("category_free", false).forGetter(Extra::categoryFree),
+				Codec.unboundedMap(Codec.STRING, Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.INT))
+						.optionalFieldOf("credits", Map.of()).forGetter(Extra::credits)
+		).apply(i, (margins, company, perks, category, free, credits) -> new Extra(margins, company,
+				perks.orElseGet(ShopUpgrades.Perks::new), category, free, credits)));
 	}
 
 	public static final class Shop {
@@ -107,7 +113,7 @@ public class CareerData extends SavedData {
 				UUIDUtil.STRING_CODEC.optionalFieldOf("label").forGetter(s -> java.util.Optional.ofNullable(s.label)),
 				Codec.LONG.listOf().optionalFieldOf("history", List.of()).forGetter(s -> s.history),
 				Codec.STRING.optionalFieldOf("owner_name", "").forGetter(s -> s.ownerName),
-				Extra.CODEC.forGetter(s -> new Extra(s.itemMargins, s.company, s.perks))
+				Extra.CODEC.forGetter(s -> new Extra(s.itemMargins, s.company, s.perks, s.category, s.categoryFree, s.credits))
 		).apply(i, Shop::new));
 
 		public final int id;
@@ -133,6 +139,12 @@ public class CareerData extends SavedData {
 		public final Map<String, Integer> itemMargins = new HashMap<>();
 		/** Empresa (de jogador) a que a loja pertence, ou -1: a renda vai para o caixa dela. */
 		public int company = -1;
+		/** Tipo de mercadoria (nome de {@link com.cmsj.market.MarketCategory}); vazio em lojas de antes dessa regra. */
+		public String category = "";
+		/** O tipo foi deduzido do estoque, não escolhido: a primeira troca é grátis. */
+		public boolean categoryFree;
+		/** Loja de empresa: unidades de cada item repostas por cada membro e ainda não vendidas (comissão). */
+		public final Map<String, Map<UUID, Integer>> credits = new java.util.HashMap<>();
 		/** Melhorias compradas (depósito, fachada, balcão). */
 		public ShopUpgrades.Perks perks = new ShopUpgrades.Perks();
 
@@ -162,6 +174,9 @@ public class CareerData extends SavedData {
 			this(id, dimension, pos, margin, soldTotal, revenueTotal, lastRevenue, lastSold, status);
 			this.company = extra.company();
 			this.perks = extra.perks();
+			this.category = extra.category();
+			this.categoryFree = extra.categoryFree();
+			extra.credits().forEach((item, map) -> this.credits.put(item, new java.util.LinkedHashMap<>(map)));
 			this.itemMargins.putAll(extra.itemMargins());
 			this.loyalty = loyalty;
 			this.sellToPlayers = sellToPlayers;

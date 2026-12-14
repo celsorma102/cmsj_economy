@@ -410,25 +410,33 @@ public final class CareerEngine {
 		if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
 			return Result.fail(Lang.tr("Olhe para um baú ou barril (de perto) e clique de novo."));
 		}
-		return registerShop(player, blockHit.getBlockPos());
+		return registerShop(player, blockHit.getBlockPos(), null);
 	}
 
-	/** Lojas que o jogador tem e o limite do nível dele. */
+	/** {lojas usadas, limite, 1 se a próxima vai para a empresa}: usa a vaga da empresa quando as próprias acabam. */
 	public static int[] shopSlots(MinecraftServer server, UUID player) {
-		CareerData.Profile profile = profile(server, player);
-		return new int[]{profile.shops.size(), CareerLevels.maxShops(profile.level())};
+		int used = ShopRules.personal(server, player).size();
+		int max = ShopRules.personalLimit(server, player);
+		var firm = com.cmsj.firm.FirmEngine.of(server, player);
+		if (max > 0 && used >= max && firm != null
+				&& ShopRules.linked(server, firm).size() < com.cmsj.firm.FirmLevels.shopLimit(firm)) {
+			return new int[]{ShopRules.linked(server, firm).size(), com.cmsj.firm.FirmLevels.shopLimit(firm), 1};
+		}
+		return new int[]{used, max, 0};
 	}
 
-	/** Transforma o baú em {@code target} numa loja do jogador. */
-	public static Result registerShop(ServerPlayer player, BlockPos target) {
+	/** Transforma o baú em {@code target} numa loja do jogador. {@code category}: o tipo, ou null para deduzir do estoque. */
+	public static Result registerShop(ServerPlayer player, BlockPos target, com.cmsj.market.MarketCategory category) {
 		MinecraftServer server = player.level().getServer();
 		CareerData.Profile profile = profile(server, player.getUUID());
 		int max = CareerLevels.maxShops(profile.level());
 		if (max == 0) {
 			return Result.fail(Lang.tr("Lojas liberam no nível 4 da carreira."));
 		}
-		if (profile.shops.size() >= max) {
-			return Result.fail(Lang.tr("Você já tem ") + max + Lang.tr(" lojas (limite do seu nível)."));
+		int[] slots = shopSlots(server, player.getUUID());
+		if (slots[0] >= slots[1]) {
+			return Result.fail(Lang.t("Você já tem " + max + " lojas próprias. Mais lojas, só por uma empresa com vaga.",
+					"You already have " + max + " shops of your own. For more, you need a company with a free slot."));
 		}
 		Level level = player.level();
 		BlockPos pos = canonicalPos(level, target);
@@ -454,6 +462,12 @@ public final class CareerEngine {
 		CareerData data = data(server);
 		CareerData.Shop shop = new CareerData.Shop(data.nextId++, dimension, pos.immutable(), 1, 0, 0, 0, 0, 0);
 		shop.ownerName = player.getName().getString();
+		if (category != null) {
+			shop.category = category.name();
+		}
+		if (slots[2] == 1) {
+			shop.company = com.cmsj.firm.FirmEngine.of(server, player.getUUID()).id;
+		}
 		profile.shops.add(shop);
 		if (level instanceof ServerLevel serverLevel) {
 			ShopGuard.updateLabel(serverLevel, shop, containerAt(level, pos));
@@ -608,11 +622,17 @@ public final class CareerEngine {
 				ShopUpgrades.onClosed(server, owner, shop);
 				continue;
 			}
+			ShopRules.assignIfMissing(server, shop, container);
+			if (ShopRules.paused(server, owner, shop)) {
+				shop.status = ShopRules.PAUSED;
+				ShopGuard.updateLabel(level, shop, container);
+				continue;
+			}
 			shop.status = 0;
 			ShopUpgrades.restock(level, shop, container);
 			com.cmsj.firm.FirmData.Firm firm = com.cmsj.firm.FirmEngine.firmOfShop(server, owner, shop);
 			int customers = customersBase(level, shop, profile.level()) + RANDOM.nextInt(2)
-					+ com.cmsj.firm.FirmEngine.customerBonus(firm);
+					+ com.cmsj.firm.FirmEngine.customerBonus(firm) + ShopLand.bonus(server, firm, shop).total();
 			MarketData market = MarketEngine.data(server);
 			var shopRules = com.cmsj.data.EconomySettings.shops();
 			int soldThisHour = 0;
@@ -664,6 +684,7 @@ public final class CareerEngine {
 					// Loja de empresa: vai para o caixa, menos o imposto sobre o faturamento.
 					long tax = com.cmsj.tax.TaxEngine.companyTax(server, revenue);
 					com.cmsj.firm.FirmEngine.credit(server, firm, revenue - tax);
+					ShopWork.sold(level, firm, shop, container, entry.id(), amount, revenue - tax, false);
 					com.cmsj.tax.TaxEngine.flow(server, "lojas", revenue - tax);
 					firmRevenue += revenue;
 					hourTax += tax;

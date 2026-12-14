@@ -106,7 +106,8 @@
     "shop_storage": 250000,
     "shop_facade": 50000,
     "shop_counter": 600000,
-    "counter_offers": 6
+    "counter_offers": 6,
+    "shop_type_change": 10000
   },
   "companies": {
     "price": 50000,
@@ -117,6 +118,12 @@
     "withdraw_fee": 0.05,
     "max_members": 10,
     "sub_change_price": 10000,
+    "land": {
+      "customers": 1,
+      "mall_customers": 1,
+      "mall_types_1": 3,
+      "mall_types_2": 5
+    },
     "finance": {
       "ipo_fee": 50000,
       "ipo_min_revenue": 200000,

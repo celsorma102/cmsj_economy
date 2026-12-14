@@ -44,14 +44,17 @@ public final class ShopCreateButton {
 			String label = Lang.t("Transformar em loja", "Turn into shop") + (locked ? "" : " " + c.used() + "/" + c.max());
 			int w = Screens.getFont(screen).width(label) + 12;
 			Button button = Button.builder(Component.literal(label), b -> {
-						ClientPlayNetworking.send(new ShopPayloads.Create(c.pos()));
-						b.active = false;
+						// Fecha o baú (avisando o servidor) e pergunta o tipo de mercadoria.
+						if (client.player != null) {
+							client.player.closeContainer();
+						}
+						client.gui.setScreen(new ShopTypeScreen(c));
 					})
 					.bounds(left + 176 - w, Math.max(2, top - 22), w, 20)
 					.tooltip(Tooltip.create(Component.literal(locked
 							? Lang.t("Lojas liberam no nível 4 da carreira.", "Shops unlock at career level 4.")
-							: full ? Lang.t("Você já tem o máximo de lojas do seu nível. Feche uma loja para abrir outra.",
-									"You have the most shops your level allows. Close one to open another.")
+							: full ? Lang.t("Limite de lojas atingido. Sem empresa são até 3; uma empresa tem vagas a mais, conforme o nível dela.",
+									"Shop limit reached. Without a company you can have up to 3; a company adds more, based on its level.")
 							: Lang.t("A cada hora, clientes compram deste baú pelo preço justo + sua margem. "
 											+ "Para fechar a loja depois, abra o baú e use \"Fechar loja\".",
 									"Every hour customers buy from this chest at the fair price + your margin. "

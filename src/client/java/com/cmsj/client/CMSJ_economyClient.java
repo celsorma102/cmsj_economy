@@ -25,6 +25,8 @@ public class CMSJ_economyClient implements ClientModInitializer {
 		com.cmsj.Lang.clientEnglish = () -> com.cmsj.Lang.isEnglish(
 				Minecraft.getInstance().getLanguageManager().getSelected());
 
+		Theme.load();
+
 		openMarket = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.cmsj_economy.market", InputConstants.KEY_M, CATEGORY));
 
@@ -66,6 +68,8 @@ public class CMSJ_economyClient implements ClientModInitializer {
 			Minecraft client = context.client();
 			if (client.gui.screen() instanceof MarketScreen screen) {
 				screen.onSnapshot(payload);
+			} else if (client.gui.screen() instanceof PersonalizeScreen screen) {
+				screen.parent.onSnapshot(payload);
 			} else if (payload.open()) {
 				client.gui.setScreen(new MarketScreen(payload));
 			}

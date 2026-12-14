@@ -21,6 +21,7 @@ cada jogador.
 - [Empresas](#empresas)
 - [Impostos e Banco Central](#impostos-e-banco-central)
 - [Jornal diário](#jornal-diário)
+- [Personalizar telas](#personalizar-telas)
 - [Multiplayer](#multiplayer)
 - [Comandos](#comandos)
 - [Personalização por datapack](#personalização-por-datapack)
@@ -92,12 +93,12 @@ recompensas, por exemplo:
 | Nível | Recompensa |
 |---|---|
 | 3 | Ordens de compra |
-| 4 | Primeira loja de baú |
+| 4 / 7 / 13 | Até 1 / 2 / 3 lojas de baú próprias |
 | 10 | Caravanas: pedidos grandes com recompensa alta |
 | 12 / 18 / 25 | Vendas no mercado rendem +3% / +6% / +8% |
 | 15 | Informante: veja o que chega na próxima troca da vitrine |
 | 20 | Título de Mercador |
-| 30 | Título de Barão do Comércio, até 6 lojas |
+| 30 | Título de Barão do Comércio |
 
 Depois do nível 50 vem o **prestígio**, com bônus a cada nível.
 
@@ -120,7 +121,15 @@ os itens dela por +10% no mercado durante 7 dias. Dá para ter duas ao mesmo tem
 ## Lojas de baú
 
 A partir do nível 4 da carreira, abra um baú ou barril e clique em **Transformar em loja**, no alto da tela
-do baú. Para fechar a loja, abra o baú e use **Fechar loja** no painel do dono.
+do baú. Escolha o **tipo de mercadoria** e pronto. Para fechar a loja, abra o baú e use **Fechar loja** no
+painel do dono.
+
+- **Tipo de mercadoria.** Cada loja aceita e vende uma categoria só (Minérios, Comida, Ferramentas...), inclusive
+  por funil, depósito e balcão. Trocar custa $100, no painel do dono; o que for de outro tipo fica no baú sem
+  vender. Lojas antigas recebem o tipo que mais têm em estoque, e a primeira troca delas é grátis.
+- **Limite.** Sem empresa, até 3 lojas, conforme o nível da carreira. Uma empresa tem vagas próprias, que
+  aumentam com o nível dela (veja Marcos). Acima do limite, as lojas mais novas ficam **paradas**: não vendem,
+  mas nada se perde.
 
 - **Clientes** aparecem a cada hora e compram do estoque. Mais clientes vêm com nível alto, uma vila por
   perto, um Caixa ao lado, fregueses fiéis e anúncios no jornal. Só metade dos clientes compra. Cada um traz
@@ -197,29 +206,42 @@ bolso). Tudo é feito pela tela. Cada jogador participa de uma empresa só.
 - **Lojas e terrenos.** Cada membro vincula as próprias lojas e terrenos na lista da aba. Lojas vinculadas
   podem ser abertas e repostas por todos os membros; gerentes também mudam as margens. Em terrenos
   vinculados, todos os membros constroem. O mapa mostra os terrenos da empresa em dourado, com o nome dela.
+- **Loja em terreno da empresa.** Loja vinculada que fica num terreno vinculado recebe +1 cliente por hora.
+  **Centro comercial:** com 3 tipos de loja diferentes no mesmo conjunto de terrenos vizinhos da empresa, cada loja
+  dali recebe mais +1; com 5 tipos, +2. Só contam lojas abertas e com estoque. Com o IPTU da empresa atrasado, o
+  bônus para até a dívida ser paga.
 - **IPTU da empresa.** Terrenos vinculados pagam o IPTU normal, tirado do caixa a cada 24 h com algum membro
   online. Sem dinheiro, vira dívida; depois de 3 cobranças sem pagar, o terreno mais novo volta a ser só do
   dono (ninguém perde o terreno).
 - **Membros.** Dono e gerentes convidam jogadores online (até 10 contando convites); o convidado aceita na
   mesma aba. O dono promove funcionários a gerente. Quem sai ou é removido leva as lojas e terrenos de volta.
 - **Marcos (★).** A empresa tem 10 níveis, de Startup a Império. Para subir, cumpre as metas do próximo nível:
-  vendas totais, lojas vinculadas, membros e terrenos vinculados. A aba mostra o progresso de cada meta. Cada
+  vendas totais, lojas e terrenos vinculados. Não é preciso ter outros membros. A aba mostra o progresso de cada meta. Cada
   nível dá um prêmio no caixa e melhorias que se somam: mais bônus na área principal e na sub-área, mais
   clientes por hora, mais vagas de membro, taxa de saque menor e limite de empréstimo maior. A subida é
   anunciada no chat para todos.
 
-  | Nível | Nome | Vendas totais | Lojas | Membros | Terrenos | Prêmio |
+  | Nível | Nome | Vendas totais | Lojas (meta) | Terrenos | Prêmio | Limite de lojas |
   |---|---|---|---|---|---|---|
-  | 1 | Startup | — | — | 1 | — | — |
-  | 2 | Pequena empresa | $1.000 | 2 | 1 | 0 | $100 |
-  | 3 | Comércio local | $4.000 | 3 | 2 | 0 | $250 |
-  | 4 | Empresa regional | $12.000 | 4 | 3 | 1 | $500 |
-  | 5 | Rede de lojas | $25.000 | 5 | 3 | 1 | $800 |
-  | 6 | Grande empresa | $50.000 | 6 | 4 | 2 | $1.200 |
-  | 7 | Corporação | $90.000 | 8 | 5 | 2 | $1.800 |
-  | 8 | Conglomerado | $150.000 | 10 | 6 | 3 | $2.500 |
-  | 9 | Multinacional | $240.000 | 11 | 7 | 3 | $3.500 |
-  | 10 | Império | $360.000 | 12 | 8 | 4 | $5.000 |
+  | 1 | Startup | — | — | — | — | 3 |
+  | 2 | Pequena empresa | $1.000 | 2 | 0 | $100 | 4 |
+  | 3 | Comércio local | $4.000 | 3 | 0 | $250 | 5 |
+  | 4 | Empresa regional | $12.000 | 4 | 1 | $500 | 6 |
+  | 5 | Rede de lojas | $25.000 | 5 | 1 | $800 | 8 |
+  | 6 | Grande empresa | $50.000 | 6 | 2 | $1.200 | 10 |
+  | 7 | Corporação | $90.000 | 8 | 2 | $1.800 | 12 |
+  | 8 | Conglomerado | $150.000 | 10 | 3 | $2.500 | 13 |
+  | 9 | Multinacional | $240.000 | 11 | 3 | $3.500 | 14 |
+  | 10 | Império | $360.000 | 12 | 4 | $5.000 | 15 |
+- **Contratos.** CEO e COO digitam o nome do jogador em Membros e montam a proposta: cargo, salário próprio (em
+  branco vale o do cargo), prazo em dias, comissão e multa. O jogador vê tudo antes de aceitar. Para renegociar,
+  clique no nome do membro; o contrato novo só vale quando ele aceitar. Gerentes só enviam o convite simples.
+  - **Comissão:** % do que as lojas da empresa venderem das unidades que a pessoa repôs. Tirar e devolver itens
+    da empresa não gera comissão.
+  - **Saída:** o caixa paga o salário atrasado, e quem encerrar antes do prazo paga a multa, até onde tiver
+    dinheiro. No fim do prazo a pessoa continua na empresa com o salário do cargo.
+- **Registro de itens.** Em Relatório › Itens, a chefia vê quem colocou e tirou itens das lojas e dos depósitos da
+  empresa. Só o dono da loja pode quebrar o baú dela ou do depósito.
 - **Relatório.** Gráfico do faturamento hora a hora nas últimas 24 h e ranking das lojas da empresa.
 - **Salários.** O dono define um salário diário para gerentes e outro para funcionários. Ele é pago do caixa
   à meia-noite do mercado, direto na conta. Se faltar caixa, a empresa fica devendo e paga isso primeiro no
@@ -284,6 +306,18 @@ A cada dia de jogo sai uma edição nova. Abra com `/jornal` ou pelo botão no m
   - o **boato do dia**, um evento que pode acontecer amanhã.
 - Os boatos têm fonte confiável ou de taverna, e alguns são falsos. Quem acredita no boato certo sai na frente.
 - **Classificados.** Anuncie sua loja por 24 horas para ganhar destaque e +1 cliente por hora.
+
+## Personalizar telas
+
+O botão **⚙**, no canto direito da tela do mercado, abre as preferências. Elas valem na hora, ficam salvas só no
+computador do jogador (`config/cmsj_economy-client.json`) e servem em qualquer mundo ou servidor.
+
+- **Temas:** Escuro, Claro, Vanilla, Nether, Oceano e Contraste, no mercado e nas telas das lojas. O jornal mantém
+  o visual próprio.
+- **Cor de destaque:** muda títulos e abas.
+- **Alta e queda:** verde e vermelho, ou azul e laranja para daltônicos (vale também no mapa de terrenos).
+- **Aba inicial:** Mercado, Empresa, Lojas ou a última usada. O Caixa continua abrindo no Banco.
+- **Contratos na tela do jogo:** escolha o canto ou esconda.
 
 ## Multiplayer
 

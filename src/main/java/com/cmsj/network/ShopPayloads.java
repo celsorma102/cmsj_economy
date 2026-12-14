@@ -30,7 +30,7 @@ public final class ShopPayloads {
 	 * Avisa o cliente, antes de abrir um baú comum, que ele pode virar loja: a tela do baú mostra o botão
 	 * "Transformar em loja". {@code used}/{@code max}: lojas que o jogador tem e o limite do nível.
 	 */
-	public record Candidate(BlockPos pos, int used, int max) implements CustomPacketPayload {
+	public record Candidate(BlockPos pos, int used, int max, boolean firm) implements CustomPacketPayload {
 		public static final Type<Candidate> TYPE = new Type<>(CMSJ_economy.id("shop_candidate"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Candidate> CODEC =
 				CustomPacketPayload.codec(Candidate::write, Candidate::read);
@@ -39,10 +39,11 @@ public final class ShopPayloads {
 			buf.writeBlockPos(pos);
 			buf.writeVarInt(used);
 			buf.writeVarInt(max);
+			buf.writeBoolean(firm);
 		}
 
 		private static Candidate read(RegistryFriendlyByteBuf buf) {
-			return new Candidate(buf.readBlockPos(), buf.readVarInt(), buf.readVarInt());
+			return new Candidate(buf.readBlockPos(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean());
 		}
 
 		@Override
@@ -51,18 +52,19 @@ public final class ShopPayloads {
 		}
 	}
 
-	/** Transformar o baú aberto (em {@code pos}) numa loja. */
-	public record Create(BlockPos pos) implements CustomPacketPayload {
+	/** Transformar o baú em {@code pos} numa loja do tipo {@code category} (ordem de MarketCategory). */
+	public record Create(BlockPos pos, int category) implements CustomPacketPayload {
 		public static final Type<Create> TYPE = new Type<>(CMSJ_economy.id("shop_create"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Create> CODEC =
 				CustomPacketPayload.codec(Create::write, Create::read);
 
 		private void write(RegistryFriendlyByteBuf buf) {
 			buf.writeBlockPos(pos);
+			buf.writeVarInt(category);
 		}
 
 		private static Create read(RegistryFriendlyByteBuf buf) {
-			return new Create(buf.readBlockPos());
+			return new Create(buf.readBlockPos(), buf.readVarInt());
 		}
 
 		@Override
@@ -93,9 +95,11 @@ public final class ShopPayloads {
 
 	/**
 	 * Melhorias da loja, na ordem de {@link com.cmsj.career.ShopUpgrades.Type}: 0 não tem, 1 ligada, 2 desligada.
-	 * {@code storageLink}: 0 nenhum baú escolhido, 1 ligado, 2 o baú sumiu.
+	 * {@code storageLink}: 0 nenhum baú escolhido, 1 ligado, 2 o baú sumiu. {@code category}: tipo da loja (-1 sem
+	 * tipo), {@code categoryFree}: a troca é grátis. {@code used}/{@code limit}: lojas do grupo (empresa ou próprias).
 	 */
-	public record Upgrades(byte[] states, int storageLink, BlockPos storage, int style, List<OfferEdit> offers) {
+	public record Upgrades(byte[] states, int storageLink, BlockPos storage, int style, List<OfferEdit> offers,
+			int category, boolean categoryFree, int used, int limit) {
 		void write(RegistryFriendlyByteBuf buf) {
 			buf.writeByteArray(states);
 			buf.writeVarInt(storageLink);
@@ -108,6 +112,10 @@ public final class ShopPayloads {
 				buf.writeVarInt(o.left());
 				buf.writeBoolean(o.keep());
 			}
+			buf.writeVarInt(category + 1);
+			buf.writeBoolean(categoryFree);
+			buf.writeVarInt(used);
+			buf.writeVarInt(limit);
 		}
 
 		static Upgrades read(RegistryFriendlyByteBuf buf) {
@@ -120,7 +128,8 @@ public final class ShopPayloads {
 			for (int i = 0; i < n; i++) {
 				offers.add(new OfferEdit(buf.readUtf(256), buf.readVarLong(), buf.readVarInt(), buf.readBoolean()));
 			}
-			return new Upgrades(states, link, storage, style, offers);
+			return new Upgrades(states, link, storage, style, offers, buf.readVarInt() - 1, buf.readBoolean(), buf.readVarInt(),
+					buf.readVarInt());
 		}
 	}
 
@@ -133,13 +142,14 @@ public final class ShopPayloads {
 			int base, int levelBonus, int village, int caixa, int loyaltyBonus, int loyalty,
 			int margin, boolean sellToPlayers, List<PriceRow> prices,
 			int weekRank, int weekCount, long weekRevenue, int weekHoursLeft, List<String> topNames, List<Long> topValues,
-			int adBonus, String firmName, String specialty, int firmBonus, String subSpecialty, Upgrades upgrades) implements CustomPacketPayload {
+			int adBonus, String firmName, String specialty, int firmBonus, String subSpecialty, Upgrades upgrades,
+			com.cmsj.career.ShopLand.Bonus land) implements CustomPacketPayload {
 		public static final Type<Panel> TYPE = new Type<>(CMSJ_economy.id("shop_panel"));
 		public static final StreamCodec<RegistryFriendlyByteBuf, Panel> CODEC =
 				CustomPacketPayload.codec(Panel::write, Panel::read);
 
 		public int customers() {
-			return base + levelBonus + village + caixa + loyaltyBonus + adBonus + firmBonus;
+			return base + levelBonus + village + caixa + loyaltyBonus + adBonus + firmBonus + land.total();
 		}
 
 		private void write(RegistryFriendlyByteBuf buf) {
@@ -179,6 +189,10 @@ public final class ShopPayloads {
 			buf.writeVarInt(firmBonus);
 			buf.writeUtf(subSpecialty, 32);
 			upgrades.write(buf);
+			buf.writeVarInt(land.state());
+			buf.writeVarInt(land.land());
+			buf.writeVarInt(land.mall());
+			buf.writeVarInt(land.types());
 		}
 
 		private static Panel read(RegistryFriendlyByteBuf buf) {
@@ -223,7 +237,8 @@ public final class ShopPayloads {
 			return new Panel(shopId, index, count, dimension, pos, status, lastRevenue, today, total, history,
 					base, levelBonus, village, caixa, loyaltyBonus, loyalty, margin, sellToPlayers, prices,
 					weekRank, weekCount, weekRevenue, weekHoursLeft, topNames, topValues, buf.readVarInt(), buf.readUtf(64),
-					buf.readUtf(32), buf.readVarInt(), buf.readUtf(32), Upgrades.read(buf));
+					buf.readUtf(32), buf.readVarInt(), buf.readUtf(32), Upgrades.read(buf),
+					new com.cmsj.career.ShopLand.Bonus(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
 		}
 
 		@Override
@@ -329,6 +344,8 @@ public final class ShopPayloads {
 	/** {@code itemId} = "item|preço em centavos|quantidade|guardar (0 ou 1)". */
 	public static final int OP_OFFER_SET = 8;
 	public static final int OP_OFFER_REMOVE = 9;
+	/** Trocar o tipo de mercadoria: {@code value} = ordem em MarketCategory. */
+	public static final int OP_CATEGORY = 10;
 
 	public record Command(int shopId, int op, int value, String itemId) implements CustomPacketPayload {
 		public Command(int shopId, int op, int value) {

@@ -173,8 +173,8 @@ public final class EconomySettings {
 	 * mudar de dimensão.
 	 */
 	public record Upgrades(long lighting, long welcome, long travelPoint, long travelBase, long travelPer100Blocks,
-			long travelDimension, long storage, long facade, long counter, int counterOffers) {
-		static final Upgrades DEFAULT = new Upgrades(200000, 50000, 1000000, 2000, 100, 10000, 250000, 50000, 600000, 6);
+			long travelDimension, long storage, long facade, long counter, int counterOffers, long typeChange) {
+		static final Upgrades DEFAULT = new Upgrades(200000, 50000, 1000000, 2000, 100, 10000, 250000, 50000, 600000, 6, 10000);
 		private static final Codec<Long> PRICE = Codec.LONG.validate(v -> v >= 0 ? com.mojang.serialization.DataResult.success(v)
 				: com.mojang.serialization.DataResult.error(() -> "preço negativo: " + v));
 		static final Codec<Upgrades> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -187,7 +187,8 @@ public final class EconomySettings {
 				PRICE.optionalFieldOf("shop_storage", DEFAULT.storage).forGetter(Upgrades::storage),
 				PRICE.optionalFieldOf("shop_facade", DEFAULT.facade).forGetter(Upgrades::facade),
 				PRICE.optionalFieldOf("shop_counter", DEFAULT.counter).forGetter(Upgrades::counter),
-				Codec.intRange(1, 6).optionalFieldOf("counter_offers", DEFAULT.counterOffers).forGetter(Upgrades::counterOffers)
+				Codec.intRange(1, 6).optionalFieldOf("counter_offers", DEFAULT.counterOffers).forGetter(Upgrades::counterOffers),
+				PRICE.optionalFieldOf("shop_type_change", DEFAULT.typeChange).forGetter(Upgrades::typeChange)
 		).apply(i, Upgrades::new));
 	}
 
@@ -207,12 +208,26 @@ public final class EconomySettings {
 	}
 
 	/**
+	 * Lojas da empresa em terreno da empresa: {@code customers} a mais por hora, e {@code mallCustomers} a cada
+	 * marco de tipos de loja diferentes no mesmo lugar (centro comercial).
+	 */
+	public record FirmLand(int customers, int mallCustomers, int mallTypes1, int mallTypes2) {
+		static final FirmLand DEFAULT = new FirmLand(1, 1, 3, 5);
+		static final Codec<FirmLand> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.intRange(0, 20).optionalFieldOf("customers", DEFAULT.customers).forGetter(FirmLand::customers),
+				Codec.intRange(0, 20).optionalFieldOf("mall_customers", DEFAULT.mallCustomers).forGetter(FirmLand::mallCustomers),
+				Codec.intRange(1, 9).optionalFieldOf("mall_types_1", DEFAULT.mallTypes1).forGetter(FirmLand::mallTypes1),
+				Codec.intRange(1, 9).optionalFieldOf("mall_types_2", DEFAULT.mallTypes2).forGetter(FirmLand::mallTypes2)
+		).apply(i, FirmLand::new));
+	}
+
+	/**
 	 * Empresas de jogadores: abertas com custo e nível de carreira mínimo. A especialidade (uma
 	 * categoria do mercado) faz as lojas da empresa venderem mais desses produtos.
 	 */
 	public record Firms(long price, int minCareerLevel, double specialtyBonus, double subSpecialtyBonus, int customerBonus,
-			double withdrawFee, int maxMembers, long subChangePrice, FirmFinance finance) {
-		static final Firms DEFAULT = new Firms(50000, 8, 0.15, 0.10, 1, 0.05, 10, 10000, FirmFinance.DEFAULT);
+			double withdrawFee, int maxMembers, long subChangePrice, FirmFinance finance, FirmLand land) {
+		static final Firms DEFAULT = new Firms(50000, 8, 0.15, 0.10, 1, 0.05, 10, 10000, FirmFinance.DEFAULT, FirmLand.DEFAULT);
 		static final Codec<Firms> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.LONG.optionalFieldOf("price", DEFAULT.price).forGetter(Firms::price),
 				Codec.intRange(0, 1000).optionalFieldOf("min_career_level", DEFAULT.minCareerLevel).forGetter(Firms::minCareerLevel),
@@ -222,7 +237,8 @@ public final class EconomySettings {
 				Codec.doubleRange(0, 1).optionalFieldOf("withdraw_fee", DEFAULT.withdrawFee).forGetter(Firms::withdrawFee),
 				Codec.intRange(1, 100).optionalFieldOf("max_members", DEFAULT.maxMembers).forGetter(Firms::maxMembers),
 				Codec.LONG.optionalFieldOf("sub_change_price", DEFAULT.subChangePrice).forGetter(Firms::subChangePrice),
-				FirmFinance.CODEC.optionalFieldOf("finance", DEFAULT.finance).forGetter(Firms::finance)
+				FirmFinance.CODEC.optionalFieldOf("finance", DEFAULT.finance).forGetter(Firms::finance),
+				FirmLand.CODEC.optionalFieldOf("land", DEFAULT.land).forGetter(Firms::land)
 		).apply(i, Firms::new));
 
 		/** Custo de abrir, com a correção monetária. */

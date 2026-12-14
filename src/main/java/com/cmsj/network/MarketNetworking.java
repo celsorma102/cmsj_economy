@@ -206,7 +206,8 @@ public final class MarketNetworking {
 		for (CareerData.Shop s : profile.shops) {
 			shops.add(new MarketPayloads.ShopRow(s.id, s.dimension, s.pos.getX(), s.pos.getY(), s.pos.getZ(),
 					CareerLevels.SHOP_MARGINS[Math.clamp(s.margin, 0, CareerLevels.SHOP_MARGINS.length - 1)],
-					s.lastRevenue, s.lastSold, s.revenueTotal, s.status));
+					s.lastRevenue, s.lastSold, s.revenueTotal, s.status,
+					com.cmsj.career.ShopRules.category(s) == null ? -1 : com.cmsj.career.ShopRules.category(s).ordinal()));
 		}
 		MarketPayloads.CareerView careerView = new MarketPayloads.CareerView(profile.level(), profile.xp,
 				CareerEngine.seasonTheme(profile.season).ordinal(), CareerEngine.seasonHoursLeft(data.totalHours),

@@ -1,6 +1,7 @@
 package com.cmsj.client.market;
 
 import com.cmsj.Lang;
+import com.cmsj.client.Theme;
 import com.cmsj.economy.Economy;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -14,9 +15,6 @@ import net.minecraft.world.inventory.tooltip.TooltipComponent;
 public record PriceChartTooltip(float[] values) implements TooltipComponent {
 	private static final int W = 110;
 	private static final int H = 30;
-	private static final int GREEN = 0xFF4CD07D;
-	private static final int RED = 0xFFE5534B;
-	private static final int MUTED = 0xFF8B95A5;
 
 	public static final class Client implements ClientTooltipComponent {
 		private final float[] v;
@@ -53,7 +51,7 @@ public record PriceChartTooltip(float[] values) implements TooltipComponent {
 			min -= pad;
 			max += pad;
 			float range = Math.max(max - min, 1e-6f);
-			int line = v[v.length - 1] >= v[0] ? GREEN : RED;
+			int line = v[v.length - 1] >= v[0] ? Theme.tip(Theme.C_GREEN) : Theme.tip(Theme.C_RED);
 			int area = (line & 0x00FFFFFF) | 0x30000000;
 			g.fill(x, y, x + W, y + H, 0x60000000);
 			int prevY = -1;
@@ -71,7 +69,7 @@ public record PriceChartTooltip(float[] values) implements TooltipComponent {
 				prevY = py;
 			}
 			String range48 = Lang.t("48h: ", "48h: ") + Economy.formatPrice(lo) + " – " + Economy.formatPrice(hi);
-			g.text(font, font.plainSubstrByWidth(range48, W), x, y + H + 2, MUTED, false);
+			g.text(font, font.plainSubstrByWidth(range48, W), x, y + H + 2, Theme.tip(Theme.C_MUTED), false);
 		}
 	}
 }

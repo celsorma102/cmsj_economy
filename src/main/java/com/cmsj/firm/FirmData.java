@@ -46,19 +46,127 @@ public class FirmData extends SavedData {
 		};
 	}
 
+	/**
+	 * Contrato de trabalho. {@code salary}: por dia, ou -1 para o salário do cargo; {@code daysLeft}: 0 = sem
+	 * prazo; {@code commission}: % das vendas do que a pessoa repôs; {@code penalty}: quem encerrar antes do
+	 * prazo paga à outra parte.
+	 */
+	public record Contract(int role, long salary, int daysLeft, int commission, long penalty) {
+		static final Codec<Contract> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.INT.optionalFieldOf("role", EMPLOYEE).forGetter(Contract::role),
+				Codec.LONG.optionalFieldOf("salary", -1L).forGetter(Contract::salary),
+				Codec.INT.optionalFieldOf("days", 0).forGetter(Contract::daysLeft),
+				Codec.INT.optionalFieldOf("commission", 0).forGetter(Contract::commission),
+				Codec.LONG.optionalFieldOf("penalty", 0L).forGetter(Contract::penalty)
+		).apply(i, Contract::new));
+
+		/** Sem contrato especial: funcionário com o salário do cargo. */
+		public static final Contract STANDARD = new Contract(EMPLOYEE, -1, 0, 0, 0);
+
+		public boolean hasPenalty() {
+			return daysLeft > 0 && penalty > 0;
+		}
+
+		/** Os termos em texto, para o pedido da tela e para conferir que não mudaram antes do aceite. */
+		public String terms() {
+			return role + "|" + salary + "|" + daysLeft + "|" + commission + "|" + penalty;
+		}
+
+		public static Contract parse(String terms) {
+			String[] p = terms.split("\\|");
+			try {
+				return new Contract(Integer.parseInt(p[0]), Long.parseLong(p[1]), Integer.parseInt(p[2]),
+						Integer.parseInt(p[3]), Long.parseLong(p[4]));
+			} catch (RuntimeException e) {
+				return null;
+			}
+		}
+	}
+
+	/** Proposta enviada. Convites de versões antigas eram só o nome. */
+	public record Offer(String name, Contract contract) {
+		private static final Codec<Offer> FULL = RecordCodecBuilder.create(i -> i.group(
+				Codec.STRING.fieldOf("name").forGetter(Offer::name),
+				Contract.CODEC.fieldOf("contract").forGetter(Offer::contract)
+		).apply(i, Offer::new));
+		static final Codec<Offer> CODEC = Codec.withAlternative(FULL, Codec.STRING, name -> new Offer(name, Contract.STANDARD));
+	}
+
+	/** Itens colocados (+) ou tirados (-) de uma loja da empresa. {@code hour}: hora do mercado. */
+	public record LogEntry(long hour, String name, String where, String item, int amount) {
+		static final Codec<LogEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
+				Codec.LONG.fieldOf("hour").forGetter(LogEntry::hour),
+				Codec.STRING.fieldOf("name").forGetter(LogEntry::name),
+				Codec.STRING.fieldOf("where").forGetter(LogEntry::where),
+				Codec.STRING.fieldOf("item").forGetter(LogEntry::item),
+				Codec.INT.fieldOf("amount").forGetter(LogEntry::amount)
+		).apply(i, LogEntry::new));
+	}
+
+	private static final int LOG_MAX = 300;
+
+	/** Registro de itens de cada empresa (o mais novo no fim). */
+	private final Map<Integer, List<LogEntry>> logs = new LinkedHashMap<>();
+
+	public List<LogEntry> logOf(int firmId) {
+		return logs.getOrDefault(firmId, List.of());
+	}
+
+	/** Junta cliques seguidos da mesma pessoa, no mesmo baú, item e hora; colocar e tirar ficam separados. */
+	public void log(int firmId, LogEntry e) {
+		List<LogEntry> list = logs.computeIfAbsent(firmId, k -> new ArrayList<>());
+		for (int i = list.size() - 1; i >= 0 && list.get(i).hour == e.hour; i--) {
+			LogEntry o = list.get(i);
+			if (o.name.equals(e.name) && o.where.equals(e.where) && o.item.equals(e.item) && (o.amount > 0) == (e.amount > 0)) {
+				list.remove(i);
+				e = new LogEntry(e.hour, e.name, e.where, e.item, o.amount + e.amount);
+				break;
+			}
+		}
+		list.add(e);
+		while (list.size() > LOG_MAX) {
+			list.removeFirst();
+		}
+		setDirty();
+	}
+
+	/** Apaga a empresa e o registro dela. */
+	public void remove(int firmId) {
+		firms.remove(firmId);
+		logs.remove(firmId);
+		setDirty();
+	}
+
 	public static final class Member {
 		static final Codec<Member> CODEC = RecordCodecBuilder.create(i -> i.group(
 				Codec.STRING.fieldOf("name").forGetter(m -> m.name),
-				Codec.INT.fieldOf("role").forGetter(m -> m.role)
+				Codec.INT.fieldOf("role").forGetter(m -> m.role),
+				Contract.CODEC.optionalFieldOf("contract", Contract.STANDARD).forGetter(m -> m.contract),
+				Codec.LONG.optionalFieldOf("commission_today", 0L).forGetter(m -> m.commissionToday),
+				Codec.LONG.optionalFieldOf("commission_total", 0L).forGetter(m -> m.commissionTotal),
+				Codec.unboundedMap(Codec.STRING, Codec.INT).optionalFieldOf("taken", Map.of()).forGetter(m -> m.taken)
 		).apply(i, Member::new));
 
 		public String name;
 		/** {@link #OWNER} (CEO), {@link #COO}, {@link #MANAGER} ou {@link #EMPLOYEE}. */
 		public int role;
+		public Contract contract;
+		public long commissionToday;
+		public long commissionTotal;
+		/** Itens que tirou das lojas da empresa e não repôs: abatidos antes de contar comissão. */
+		public final Map<String, Integer> taken;
 
 		public Member(String name, int role) {
+			this(name, role, Contract.STANDARD, 0, 0, Map.of());
+		}
+
+		private Member(String name, int role, Contract contract, long commissionToday, long commissionTotal, Map<String, Integer> taken) {
 			this.name = name;
 			this.role = role;
+			this.contract = contract;
+			this.commissionToday = commissionToday;
+			this.commissionTotal = commissionTotal;
+			this.taken = new java.util.HashMap<>(taken);
 		}
 	}
 
@@ -155,6 +263,11 @@ public class FirmData extends SavedData {
 			return role == MANAGER ? salaryManager : role == EMPLOYEE ? salaryEmployee : 0;
 		}
 
+		/** Salário diário do membro: o do contrato ou, sem um, o do cargo. CEO e COO não recebem. */
+		public long salaryOf(Member m) {
+			return isOwner(m.role) ? 0 : m.contract.salary() >= 0 ? m.contract.salary() : salaryFor(m.role);
+		}
+
 		/** Ações já vendidas ao público (jogadores e investidores NPC). */
 		public long soldShares() {
 			long sum = npcShares;
@@ -173,7 +286,7 @@ public class FirmData extends SavedData {
 				Codec.STRING.fieldOf("specialty").forGetter(f -> f.specialty),
 				Codec.LONG.optionalFieldOf("cash", 0L).forGetter(f -> f.cash),
 				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Member.CODEC).fieldOf("members").forGetter(f -> f.members),
-				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Codec.STRING).optionalFieldOf("invites", Map.of()).forGetter(f -> f.invites),
+				Codec.unboundedMap(UUIDUtil.STRING_CODEC, Offer.CODEC).optionalFieldOf("invites", Map.of()).forGetter(f -> f.invites),
 				Codec.LONG.optionalFieldOf("revenue_total", 0L).forGetter(f -> f.revenueTotal),
 				Codec.LONG.listOf().optionalFieldOf("history", List.of()).forGetter(f -> f.history),
 				Codec.LONG.optionalFieldOf("pending_revenue", 0L).forGetter(f -> f.pendingRevenue),
@@ -197,8 +310,8 @@ public class FirmData extends SavedData {
 		public long cash;
 		/** Membros (o dono incluído), na ordem em que entraram. */
 		public final Map<UUID, Member> members;
-		/** Convites pendentes (UUID → nome). */
-		public final Map<UUID, String> invites;
+		/** Propostas pendentes, de convidados e de membros (contrato novo). */
+		public final Map<UUID, Offer> invites;
 		public long revenueTotal;
 		/** Faturamento de cada uma das últimas 24 horas (o mais novo no fim). */
 		public final List<Long> history;
@@ -211,14 +324,14 @@ public class FirmData extends SavedData {
 		public int landOverdue;
 
 		public Firm(int id, String name, String ticker, String specialty, long cash, Map<UUID, Member> members,
-				Map<UUID, String> invites, long revenueTotal, List<Long> history, long pendingRevenue, long createdAt,
+				Map<UUID, Offer> invites, long revenueTotal, List<Long> history, long pendingRevenue, long createdAt,
 				int hoursToTax, long landOwed, int landOverdue, String subSpecialty) {
 			this(id, name, ticker, specialty, cash, members, invites, revenueTotal, history, pendingRevenue, createdAt,
 					hoursToTax, landOwed, landOverdue, subSpecialty, java.util.Optional.empty());
 		}
 
 		private Firm(int id, String name, String ticker, String specialty, long cash, Map<UUID, Member> members,
-				Map<UUID, String> invites, long revenueTotal, List<Long> history, long pendingRevenue, long createdAt,
+				Map<UUID, Offer> invites, long revenueTotal, List<Long> history, long pendingRevenue, long createdAt,
 				int hoursToTax, long landOwed, int landOverdue, String subSpecialty, java.util.Optional<Finance> finance) {
 			this.finance = finance.orElseGet(Finance::new);
 			this.id = id;
@@ -260,7 +373,9 @@ public class FirmData extends SavedData {
 
 	private static final Codec<FirmData> CODEC = RecordCodecBuilder.create(i -> i.group(
 			Firm.CODEC.listOf().optionalFieldOf("companies", List.of()).forGetter(d -> new ArrayList<>(d.firms.values())),
-			Codec.INT.optionalFieldOf("next_id", 1).forGetter(d -> d.nextId)
+			Codec.INT.optionalFieldOf("next_id", 1).forGetter(d -> d.nextId),
+			Codec.unboundedMap(Codec.STRING.xmap(Integer::valueOf, String::valueOf), LogEntry.CODEC.listOf())
+					.optionalFieldOf("item_log", Map.of()).forGetter(d -> d.logs)
 	).apply(i, FirmData::new));
 
 	public static final SavedDataType<FirmData> TYPE = new SavedDataType<>(
@@ -275,10 +390,11 @@ public class FirmData extends SavedData {
 	public int nextId;
 
 	public FirmData() {
-		this(List.of(), 1);
+		this(List.of(), 1, Map.of());
 	}
 
-	private FirmData(List<Firm> firms, int nextId) {
+	private FirmData(List<Firm> firms, int nextId, Map<Integer, List<LogEntry>> logs) {
+		logs.forEach((id, list) -> this.logs.put(id, new ArrayList<>(list)));
 		for (Firm firm : firms) {
 			this.firms.put(firm.id, firm);
 		}

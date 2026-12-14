@@ -1,5 +1,6 @@
 package com.cmsj.client.shop;
 
+import com.cmsj.client.Theme;
 import com.cmsj.Lang;
 import com.cmsj.economy.Economy;
 import com.cmsj.network.ShopPayloads;
@@ -16,6 +17,7 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
 
+import static com.cmsj.client.Theme.*;
 import static com.cmsj.client.shop.ShopUi.*;
 
 /** Tela de compra ao clicar no baú-loja de outro jogador: itens à venda, quantidade e "Comprar". */
@@ -125,7 +127,7 @@ public class ShopBuyScreen extends Screen {
 		g.fill(left, top, left + W, top + H, C_BG);
 
 		// Cabeçalho.
-		g.text(font, Lang.t("Loja de ", "") + view.ownerName() + Lang.t("", "'s Shop"), left + 8, top + 7, C_GOLD, false);
+		g.text(font, Lang.t("Loja de ", "") + view.ownerName() + Lang.t("", "'s Shop"), left + 8, top + 7, C_ACCENT, false);
 		String wallet = Lang.t("Seu bolso ", "Your cash ") + Economy.format(view.wallet());
 		g.text(font, wallet, left + W - 8 - font.width(wallet), top + 7, C_GREEN, false);
 
@@ -148,7 +150,7 @@ public class ShopBuyScreen extends Screen {
 		}
 		List<ShopPayloads.BuyRow> rows = rows();
 		if (rows.isEmpty()) {
-			g.centeredText(font, Lang.t("Nada à venda agora.", "Nothing for sale right now."), gx + gw / 2, gy + gh / 2, C_DISABLED);
+			Theme.centered(g, font, Lang.t("Nada à venda agora.", "Nothing for sale right now."), gx + gw / 2, gy + gh / 2, C_DISABLED);
 		}
 		int totalRows = (rows.size() + COLS - 1) / COLS;
 		scroll = Math.clamp(scroll, 0, Math.max(0, totalRows - ROWS));
@@ -171,10 +173,10 @@ public class ShopBuyScreen extends Screen {
 
 			if (hover) {
 				g.setComponentTooltipForNextFrame(font, List.of(
-						row.stack().getHoverName().copy().withColor(C_TEXT),
-						Component.literal(Economy.formatPrice(row.unit()) + Lang.t(" / un.", " each")).withColor(C_GOLD),
+						row.stack().getHoverName().copy().withColor(tip(C_TEXT)),
+						Component.literal(Economy.formatPrice(row.unit()) + Lang.t(" / un.", " each")).withColor(tip(C_GOLD)),
 						Component.literal(selling ? Lang.t("A loja aceita ", "The shop takes ") + offer(rid).wanted()
-								: row.available() + Lang.t(" no baú", " in the chest")).withColor(C_MUTED)), mx, my);
+								: row.available() + Lang.t(" no baú", " in the chest")).withColor(tip(C_MUTED))), mx, my);
 			}
 			clickArea(cx, cy, CELL - 2, CELL - 2, () -> {
 				if (!rid.equals(selectedId)) {
@@ -198,7 +200,7 @@ public class ShopBuyScreen extends Screen {
 		g.fill(dx, gy, dx + dw, gy + gh, C_PANEL);
 		ShopPayloads.BuyRow row = selected();
 		if (row == null) {
-			g.centeredText(font, Lang.t("Escolha um item", "Pick an item"), dx + dw / 2, gy + gh / 2, C_DISABLED);
+			Theme.centered(g, font, Lang.t("Escolha um item", "Pick an item"), dx + dw / 2, gy + gh / 2, C_DISABLED);
 		} else {
 			int x = dx + 5;
 			int w = dw - 10;
@@ -230,7 +232,7 @@ public class ShopBuyScreen extends Screen {
 			int maxQ = Math.max(1, row.available());
 			ui.button(g, mx, my, x, y, 14, 13, "-", quantity > 1, C_BLUE, () -> quantity = Math.max(1, quantity - step()));
 			g.fill(x + 16, y, x + w - 50, y + 13, C_PANEL_2);
-			g.centeredText(font, String.valueOf(quantity), (x + 16 + x + w - 50) / 2, y + 3, C_TEXT);
+			Theme.centered(g, font, String.valueOf(quantity), (x + 16 + x + w - 50) / 2, y + 3, C_TEXT);
 			ui.button(g, mx, my, x + w - 48, y, 14, 13, "+", quantity < maxQ, C_BLUE, () -> quantity = Math.min(maxQ, quantity + step()));
 			ui.button(g, mx, my, x + w - 32, y, 32, 13, Lang.t("Máx", "Max"), quantity < maxQ, C_BLUE, () -> quantity = maxQ);
 			y += 18;
